@@ -1,0 +1,43 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48">
+<defs>
+  <linearGradient id="wb" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FFFFFF"/><stop offset="1" stop-color="#DCE3F0"/></linearGradient>
+  <linearGradient id="hb" x1="19" y1="6" x2="29" y2="16" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#FFB48F"/><stop offset="1" stop-color="#FF6A45"/></linearGradient>
+  <linearGradient id="mat" x1="3" y1="10" x2="38" y2="41" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#3274DD"/><stop offset="1" stop-color="#1A43A6"/></linearGradient>
+  <clipPath id="m"><rect x="3" y="10" width="35" height="31" rx="2"/></clipPath>
+</defs>
+<rect x="3.6" y="11.2" width="35" height="31" rx="2" fill="#0B1F52" opacity=".25"/>
+<rect x="3" y="10" width="35" height="31" rx="2" fill="url(#mat)"/>
+<g clip-path="url(#m)" fill="none">
+  <g stroke="#D6E6FF" stroke-opacity=".18" stroke-width=".35"><path d="M6 10V41"/><path d="M9 10V41"/><path d="M12 10V41"/><path d="M18 10V41"/><path d="M21 10V41"/><path d="M24 10V41"/><path d="M30 10V41"/><path d="M33 10V41"/><path d="M36 10V41"/><path d="M3 13H38"/><path d="M3 16H38"/><path d="M3 19H38"/><path d="M3 25H38"/><path d="M3 28H38"/><path d="M3 31H38"/><path d="M3 37H38"/><path d="M3 40H38"/></g>
+  <g stroke="#D6E6FF" stroke-opacity=".38" stroke-width=".55"><path d="M15 10V41"/><path d="M27 10V41"/><path d="M3 22H38"/><path d="M3 34H38"/></g>
+  <g stroke="#D6E6FF" stroke-opacity=".55" stroke-width=".45"><path d="M6 10.6v1.6"/><path d="M9 10.6v2.6"/><path d="M12 10.6v1.6"/><path d="M15 10.6v2.6"/><path d="M18 10.6v1.6"/><path d="M21 10.6v2.6"/><path d="M24 10.6v1.6"/><path d="M27 10.6v2.6"/><path d="M30 10.6v1.6"/><path d="M33 10.6v2.6"/><path d="M36 10.6v1.6"/></g>
+  <path d="M3 41L34 10" stroke="#D6E6FF" stroke-opacity=".16" stroke-width=".5"/>
+</g>
+<rect x="3.5" y="10.5" width="34" height="30" rx="1.5" fill="none" stroke="#fff" stroke-opacity=".22"/>
+<g opacity=".4" transform="translate(.9 1.4)"><g transform="translate(28.5 24) scale(1.02) translate(-24 -23)">
+  <rect x="22.4" y="2.5" width="3.2" height="6" rx="1.6" fill="#081B4A"/>
+  <path d="M21.3 13.2l-9.6 23.4" stroke="#081B4A" stroke-width="4.2" stroke-linecap="round"/>
+  <path d="M26.7 13.2l9.6 23.4" stroke="#081B4A" stroke-width="4.2" stroke-linecap="round"/>
+  <path d="M16.6 26.5h14.8" stroke="#081B4A" stroke-width="1.6" stroke-linecap="round"/>
+  <circle cx="24" cy="26.5" r="2" fill="#081B4A"/>
+  <path d="M11.7 36.6l-1.6 6.6" stroke="#081B4A" stroke-width="1.6" stroke-linecap="round"/>
+  <path d="M34.6 36l3.6-1.4 1.6 4.2-3.6 1.4z" fill="#081B4A"/>
+  <path d="M36.2 40.2l3.6-1.4-1.4 4.6z" fill="#081B4A"/>
+  <circle cx="24" cy="11" r="5" fill="#081B4A"/>
+  <circle cx="24" cy="11" r="1.8" fill="#081B4A" opacity=".9"/>
+  
+</g></g>
+<g transform="translate(28.5 24) scale(1.02) translate(-24 -23)">
+  <rect x="22.4" y="2.5" width="3.2" height="6" rx="1.6" fill="#C9D2F5"/>
+  <path d="M21.3 13.2l-9.6 23.4" stroke="url(#wb)" stroke-width="4.2" stroke-linecap="round"/>
+  <path d="M26.7 13.2l9.6 23.4" stroke="url(#wb)" stroke-width="4.2" stroke-linecap="round"/>
+  <path d="M16.6 26.5h14.8" stroke="#C9D2F5" stroke-width="1.6" stroke-linecap="round"/>
+  <circle cx="24" cy="26.5" r="2" fill="#C9D2F5"/>
+  <path d="M11.7 36.6l-1.6 6.6" stroke="#C9D2F5" stroke-width="1.6" stroke-linecap="round"/>
+  <path d="M34.6 36l3.6-1.4 1.6 4.2-3.6 1.4z" fill="#C9D2F5"/>
+  <path d="M36.2 40.2l3.6-1.4-1.4 4.6z" fill="#FF6A45"/>
+  <circle cx="24" cy="11" r="5" fill="url(#hb)"/>
+  <circle cx="24" cy="11" r="1.8" fill="#fff" opacity=".9"/>
+  
+</g>
+</svg>

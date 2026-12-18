@@ -1,0 +1,18 @@
+name: Idea
+description: Suggest a widget or a feature for Atelier.
+labels: [enhancement]
+body:
+  - type: dropdown
+    id: kind
+    attributes:
+      label: Kind
+      options: [Widget, Feature, Other]
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: Your idea
+      description: What should it do, and why would it help?
+    validations:
+      required: true

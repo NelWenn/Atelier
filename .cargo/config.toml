@@ -1,0 +1,3 @@
+# Static CRT, so no VC++ redistributable is needed; /ignore:4099 silences missing-PDB warnings when cross-linking.
+[target.'cfg(all(windows, target_env = "msvc"))']
+rustflags = ["-C", "target-feature=+crt-static", "-C", "link-arg=/ignore:4099"]
