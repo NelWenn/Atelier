@@ -1,4 +1,4 @@
-"""Renders atelier.svg into atelier.ico and atelier.res (needs resvg and Pillow): python3 assets/icons/make.py"""
+"""Renders atelier.svg into atelier.ico and atelier.res, with ../atelier.manifest (needs resvg and Pillow): python3 assets/icons/make.py"""
 import io, os, struct, subprocess, tempfile
 from PIL import Image
 
@@ -26,5 +26,7 @@ for i, (size, data) in enumerate(zip(SIZES, images), start=1):
     s = size % 256  # 256 px is written as 0
     group += struct.pack("<BBBBHHIH", s, s, 0, 0, 1, 32, len(data), i)
 res += resource(14, 1, group)  # RT_GROUP_ICON, id 1
+# RT_MANIFEST 1: without its Windows 10 compatibility entry, DWM paints the bar's frosted glass black.
+res += resource(24, 1, open(os.path.join(HERE, "..", "atelier.manifest"), "rb").read())
 open(os.path.join(HERE, "atelier.res"), "wb").write(res)
-print("atelier.ico, atelier.res:", SIZES)
+print("atelier.ico, atelier.res (icons and manifest):", SIZES)
