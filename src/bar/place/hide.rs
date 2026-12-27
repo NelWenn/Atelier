@@ -31,6 +31,9 @@ impl Bar {
         self.pointer.is_some()
             || self.dragged_in
             || self.menu.is_some()
+            || self.center.is_some()
+            || self.start.is_some()
+            || self.tray_menu.is_some()
             || self.shelf.is_some()
             || self.peek.is_some()
             || self.pressed.is_some()

@@ -119,6 +119,7 @@ impl App {
                 }
             }
             Ctl::Swatch(i) => (cfg.accent, cfg.accent2) = config::accent_of(SWATCHES.get(i)?.2),
+            Ctl::Choose("launcher", key, i) => cfg.set_opt("launcher", key, options::values("launcher", key).get(i)?.0),
             _ => return None,
         }
         (cfg != self.s.cfg).then_some(cfg)
@@ -155,8 +156,9 @@ impl App {
         let side = PANEL_W_ROOM * f32::from(u8::from(self.panel_open && !edge.vertical()));
         let room = rect(c.left + side, c.top, c.right, c.bottom);
         let want = fit(edge, room, (l, r), (l + r) / 2.0, cfg.size, (cfg.margin, thick, cfg.size));
+        let focus = (l + r) / 2.0 - side / 2.0 / want.max(0.01);
         if !held {
-            self.focus.set((l + r) / 2.0 - side / 2.0 / want.max(0.01));
+            self.focus.set(focus);
         }
         self.zoom.set(if held { want.min(self.zoom.target()) } else { want });
         let edit = self.page == WIDGETS;
@@ -177,8 +179,8 @@ impl App {
     }
 
     pub(crate) fn stage_hit(&self, x: f32, y: f32) -> Option<Hit> {
-        if let Some(badge) = self.badge_hit(x, y) {
-            return Some(badge);
+        if let Some(hit) = self.badge_hit(x, y) {
+            return Some(hit);
         }
         Some(self.preview.borrow().part_at(x, y).map_or(Hit::Stage, Hit::Part))
     }
@@ -347,7 +349,7 @@ mod tests {
         let apart = |a: D2D_RECT_F, b: D2D_RECT_F| a.right <= b.left || b.right <= a.left || a.bottom <= b.top || b.bottom <= a.top;
         for edge in Edge::ALL {
             for (open, split) in [(true, None), (true, Some(0.0)), (true, Some(5000.0)), (false, None)] {
-                let g = dock::geo(WIDTH, HEIGHT, edge, split, open, 74.0);
+                let g = dock::geo(WIDTH, HEIGHT, edge, split, open, 74.0, true);
                 let s = g.stage;
                 assert_eq!(s.bottom - s.top > s.right - s.left, edge.vertical(), "{edge:?}");
                 assert!((if edge.vertical() { s.right - s.left } else { s.bottom - s.top }) >= 74.0, "{edge:?}");

@@ -78,7 +78,7 @@ fn extract(file: &HSTRING, index: i32, px: u32) -> Option<Icon> {
     if hicon.is_invalid() {
         return None;
     }
-    let icon = hicon_pixels(hicon, px);
+    let icon = icon_pixels(hicon, px);
     unsafe { _ = DestroyIcon(hicon) };
     icon
 }
@@ -94,7 +94,7 @@ pub fn recycle_bin_icons(px: u32) -> Option<(Icon, Icon)> {
     Some((stock_icon(SIID_RECYCLER, px)?, stock_icon(SIID_RECYCLERFULL, px)?))
 }
 
-fn hicon_pixels(hicon: HICON, px: u32) -> Option<Icon> {
+pub fn icon_pixels(hicon: HICON, px: u32) -> Option<Icon> {
     let bmi = BITMAPINFO {
         bmiHeader: BITMAPINFOHEADER {
             biSize: size_of::<BITMAPINFOHEADER>() as u32,

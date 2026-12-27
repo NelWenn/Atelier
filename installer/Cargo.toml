@@ -1,7 +1,7 @@
 [package]
 name = "atelier-installer"
 # Keep in step with the app's version in ../Cargo.toml.
-version = "0.1.0"
+version = "0.2.0"
 edition = "2024"
 license = "GPL-3.0-only"
 description = "Atelier-Setup.exe: installs Atelier for the current user, on x64 and ARM64 alike"

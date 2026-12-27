@@ -7,10 +7,14 @@ impl Bar {
         let gfx = Gfx::new()?;
         let layer = Layer::with_swap_chain(&gfx, hwnd).or_else(|_| Layer::new(&gfx, hwnd, true))?;
         let eq = layer.equalizer().ok();
+        let companion = layer.companion().ok();
         let mut painter = Painter::new(gfx.factory.clone())?;
         let tip = Popup::new(&gfx, Kind::Tooltip, POPUP_TINT)?;
         let preview = Popup::new(&gfx, Kind::Preview, POPUP_TINT)?;
         let menu_win = Popup::new(&gfx, Kind::Menu, POPUP_TINT)?;
+        let center_win = Popup::new(&gfx, Kind::Menu, POPUP_TINT)?;
+        center_win.set_glass(true);
+        crate::sys::quick::probe_brightness();
         let config = config::load();
         painter.accent = accent(config.accent);
         painter.accent2 = config.accent2.map(accent);
@@ -73,7 +77,8 @@ impl Bar {
             start_pic: None,
             anim_start: Instant::now(),
             anim_ms: None,
-            party_at: None,
+            cameo: None,
+            companion,
             pulse: Value::new(0.0, Spring { response: 0.5, damping: 0.4 }),
             title_scroll: Value::dip(0.0, Spring { response: 2.2, damping: 1.0 }),
             config,
@@ -134,6 +139,24 @@ impl Bar {
             outside_ms: 0,
             menu_win,
             menu: None,
+            center_win,
+            center: None,
+            quick: None,
+            center_on: Value::new(0.0, Spring::HOVER),
+            center_shut: false,
+            start_wins: Vec::new(),
+            start: None,
+            start_data: Default::default(),
+            start_sort: 0,
+            start_shut: false,
+            start_used: false,
+            winkey: None,
+            launcher: Default::default(),
+            tray: None,
+            tray_icons: Vec::new(),
+            tray_menu: None,
+            tray_shut: false,
+            pending_tip: None,
             tasks,
             list,
             folders,
@@ -172,6 +195,7 @@ impl Bar {
         bar.update_looks(false);
         bar.load_folder_icons();
         bar.load_start_picture();
+        bar.apply_start();
         bar.bin_watch = shell::watch_recycle_bin(hwnd, WM_BIN);
         bar.sync(false);
         Ok(Some(bar))

@@ -149,6 +149,8 @@ impl Bar {
 
     pub(in crate::bar) fn click(&mut self, hit: Hit) {
         match hit {
+            Hit::Start if std::mem::take(&mut self.start_shut) => {}
+            Hit::Start if self.start_replaced() => self.open_start(),
             Hit::Start => shell::open_start(),
             Hit::MusicArt | Hit::MusicInfo => {
                 if let Some(w) = self.music().and_then(|n| n.window) {
@@ -185,7 +187,8 @@ impl Bar {
                 }
             }
             Hit::SoundMenu => shell::open_volume_mixer(),
-            Hit::ControlCenter => shell::open_quick_settings(),
+            Hit::ControlCenter if std::mem::take(&mut self.center_shut) => {}
+            Hit::ControlCenter => self.open_center(),
             Hit::Folder(i) => {
                 if let Some(f) = self.folders.get(i) {
                     match self.styles.folder_open {
@@ -218,15 +221,21 @@ impl Bar {
                 }
             }
             Hit::Weather => shell::open_widgets(),
+            Hit::Search if self.launcher_on() => self.toggle_launcher(),
             Hit::Search => shell::open_search(),
             Hit::WorldClock => shell::open_uri("ms-clock:"),
             Hit::Keyboard => shell::next_keyboard_layout(),
-            Hit::Volume | Hit::Tray => {}
+            Hit::Tray if std::mem::take(&mut self.tray_shut) => {}
+            Hit::Tray => self.open_tray_menu(),
+            Hit::Volume => {}
         }
     }
 
     pub(in crate::bar) fn hover_changed(&mut self) {
         self.set_hover_fx();
+        if self.hover == Some(Hit::Timer) && self.cameo.is_none() && !self.pomodoro.running() {
+            self.cameo(Pose::Hello);
+        }
         unsafe {
             _ = KillTimer(Some(self.hwnd), TIMER_TIP);
             _ = KillTimer(Some(self.hwnd), TIMER_PEEK);

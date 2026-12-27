@@ -62,6 +62,11 @@ impl Painter {
             Key::Keyboard => self.keyboard(ctx, brush, b, v, m),
             _ => {}
         }
+        if e.key == Key::Timer
+            && let Some(c) = &mut self.companion
+        {
+            c.3 = show;
+        }
         self.base = saved;
         unsafe { ctx.SetTransform(&self.base) };
         self.pop(ctx, pushed);

@@ -2,15 +2,18 @@
 
 pub mod en;
 
+mod centre;
 mod controls;
 mod dock;
 mod draft;
+mod launcher;
 mod library;
 mod paint;
 mod seam;
 mod sheets;
 mod side_panel;
 mod stage;
+mod start;
 #[cfg(test)]
 mod tests;
 mod window;
@@ -30,6 +33,7 @@ use controls::*;
 use dock::{Leaf, Tile};
 use paint::*;
 use sheets::app_loader::{Loader, Pic};
+use sheets::control_center::{self, Cc};
 use sheets::*;
 use stage::{Carry, Ghost, RINGS};
 use std::borrow::Cow;
@@ -57,22 +61,33 @@ use windows::Win32::UI::Input::KeyboardAndMouse::*;
 use windows::Win32::UI::WindowsAndMessaging::*;
 use windows::core::{Interface, PCWSTR, Result, w};
 
-const MODULES: [(&str, &str, &str); 4] = [
+const MODULES: [(&str, &str, &str); 5] = [
     ("Barre des tâches", "\u{E7C4}", ""),
+    ("Centre de contrôle", "\u{E9E9}", ""),
+    ("Menu Démarrer", "\u{E8A9}", ""),
+    ("Ajouts Windows", "\u{E734}", ""),
     ("Fenêtres", "\u{E923}", "Coins, ombres, barres de titre et disposition des fenêtres."),
-    ("Menu Démarrer", "\u{E8A9}", "Disposition, contenu et apparence du menu Démarrer."),
-    ("Ajouts Windows", "\u{E734}", "Petits outils et raccourcis ajoutés à Windows."),
 ];
+
+const CC_MODULE: usize = 1;
+const START_MODULE: usize = 2;
+// The modules after it are announced, not built yet.
+const LAUNCHER_MODULE: usize = 3;
 
 const PAGES: [&str; 4] = ["Disposition", "Apparence", "Applications", "Comportement"];
 const WIDGETS: usize = 0;
 const APPARENCE: usize = 1;
 const APPLICATIONS: usize = 2;
 const BARRE: usize = 3;
+// The control centre's, the Start menu's and the search bar's tiles live as three more sections, out of the rail.
+const CC_SECT: usize = PAGES.len();
+const START_SECT: usize = PAGES.len() + 1;
+const LAUNCHER_SECT: usize = PAGES.len() + 2;
+const SECTS: usize = PAGES.len() + 3;
 
 const WIDTH: f32 = 1200.0;
 const HEIGHT: f32 = 760.0;
-const TOP: f32 = 40.0;
+const TOP: f32 = 48.0;
 const CAPSULE_H: f32 = 40.0;
 const PAD: f32 = 16.0;
 const GAP: f32 = 12.0;
@@ -82,7 +97,6 @@ const KNOB: f32 = 10.0;
 const SEG_GAP: f32 = 2.0;
 const FIT_GAP: f32 = 24.0;
 const MIN_SIZE: (f32, f32) = (980.0, 640.0);
-const CAPTION_W: f32 = 138.0;
 const DRAG_START: f32 = 4.0;
 
 const TOGGLE: Spring = Spring { response: 0.28, damping: 0.68 };
@@ -98,9 +112,9 @@ const WM_FRAME: u32 = WM_APP;
 const WM_APPS: u32 = WM_APP + 1;
 const WM_BROWSE: u32 = WM_APP + 2;
 const WM_IMPORT: u32 = WM_APP + 3;
+const WM_MENU: u32 = WM_APP + 4;
 const TIMER_CLOCK: usize = 1;
 const TIMER_CARET: usize = 3;
-const TIMER_TONE: usize = 4;
 const TIMER_PANEL: usize = 5;
 const TIMER_WRITE: usize = 6;
 
@@ -116,6 +130,7 @@ struct State {
     folders: Vec<(String, String)>,
     saved: Config,
     query: String,
+    cc_open: Option<Cc>,
 }
 
 struct App {
@@ -136,8 +151,8 @@ struct App {
     module_w: [f32; MODULES.len()],
     module: usize,
     page: usize,
-    cat: [Option<usize>; PAGES.len()],
-    split: [Option<f32>; 2],
+    cat: [Option<usize>; SECTS],
+    split: [Option<f32>; 2 * MODULES.len()],
     grip_off: f32,
     shown: Option<Leaf>,
     trial: Option<Config>,
@@ -192,7 +207,6 @@ struct App {
     closing: bool,
     edit: Option<Edit>,
     caret: bool,
-    playing: Option<Ctl>,
     sheet_open: bool,
     sheet: Value,
     startup: bool,
@@ -210,7 +224,7 @@ struct App {
     laid: Option<(Leaf, Layout)>,
     gone: Option<Layout>,
     prefs_laid: Option<Layout>,
-    counts: [usize; PAGES.len()],
+    counts: [usize; SECTS],
     pending_all: usize,
     says: (String, f32),
     reset_live: bool,
@@ -225,11 +239,20 @@ struct App {
     chip: RefCell<(i32, String, f32)>,
     fx: RefCell<Option<(usize, ID2D1Effect, ID2D1Effect, f32, f32)>>,
     mask: RefCell<Option<([f32; 5], ID2D1Geometry)>>,
-    caption_w: f32,
+    caps: [Value; 3],
+    caption_hot: Option<usize>,
+    caption_down: Option<usize>,
+    cc: [Value; 3],
+    cc_shift: Vec<(&'static str, D2D_RECT_F, Value, Value)>,
+    cc_sel: Option<Cc>,
+    cc_drag: Option<(Cc, (f32, f32), (f32, f32))>,
+    row_drag: Option<(Cc, f32)>,
     size_back: Vec<f32>,
     size_again: Vec<f32>,
     size_was: f32,
     write_due: bool,
+    menu_warm: bool,
+    launcher_warm: bool,
 }
 
 thread_local! {
@@ -273,9 +296,15 @@ pub fn run() -> Result<()> {
             None,
         )?;
 
+        // No caption: DWM draws no buttons of its own; the title row draws Atelier's.
+        // Cloaked until placed: DWM never shows the default-sized, captioned frame it was created with.
+        _ = DwmSetWindowAttribute(hwnd, DWMWA_CLOAK, &1i32 as *const i32 as _, 4);
+        let style = WINDOW_STYLE((GetWindowLongPtrW(hwnd, GWL_STYLE) & !(WS_CAPTION.0 as isize)) as u32);
+        SetWindowLongPtrW(hwnd, GWL_STYLE, style.0 as isize);
         let dark = apps_dark();
         _ = DwmSetWindowAttribute(hwnd, DWMWA_USE_IMMERSIVE_DARK_MODE, &i32::from(dark) as *const i32 as _, 4);
         _ = DwmSetWindowAttribute(hwnd, DWMWA_SYSTEMBACKDROP_TYPE, &DWMSBT_MAINWINDOW as *const _ as _, 4);
+        _ = DwmSetWindowAttribute(hwnd, DWMWA_WINDOW_CORNER_PREFERENCE, &DWMWCP_ROUND as *const _ as _, 4);
         _ = DwmExtendFrameIntoClientArea(hwnd, &MARGINS { cxLeftWidth: -1, cxRightWidth: -1, cyTopHeight: -1, cyBottomHeight: -1 });
 
         let dpi = GetDpiForWindow(hwnd);
@@ -291,6 +320,7 @@ pub fn run() -> Result<()> {
         let fh = (frame.bottom - frame.top).min(work.bottom - work.top - px(FIT_GAP));
         let (x, y) = (work.left + (work.right - work.left - fw) / 2, work.top + (work.bottom - work.top - fh) / 2);
         SetWindowPos(hwnd, None, x, y, fw, fh, SWP_NOZORDER | SWP_FRAMECHANGED)?;
+        _ = DwmSetWindowAttribute(hwnd, DWMWA_CLOAK, &0i32 as *const i32 as _, 4);
 
         let mut client = RECT::default();
         GetClientRect(hwnd, &mut client)?;
@@ -322,8 +352,8 @@ pub fn run() -> Result<()> {
             module_w,
             module: 0,
             page: WIDGETS,
-            cat: [None, Some(0), Some(0), Some(0)],
-            split: [None, None],
+            cat: [None, Some(0), Some(0), Some(0), Some(1), Some(0), Some(0)],
+            split: [None; 2 * MODULES.len()],
             grip_off: 0.0,
             shown: None,
             trial: None,
@@ -346,6 +376,7 @@ pub fn run() -> Result<()> {
                 drives: options::drives(),
                 folders: items::pinned(),
                 query: String::new(),
+                cc_open: None,
             },
             save_failed: false,
 
@@ -390,7 +421,6 @@ pub fn run() -> Result<()> {
             closing: false,
             edit: None,
             caret: false,
-            playing: None,
             sheet_open: false,
             sheet: Value::new(0.0, side_panel::SHEET),
             startup: side_panel::starts_with_windows(),
@@ -408,7 +438,7 @@ pub fn run() -> Result<()> {
             laid: None,
             gone: None,
             prefs_laid: None,
-            counts: [0; PAGES.len()],
+            counts: [0; SECTS],
             pending_all: 0,
             says: (String::new(), 0.0),
             reset_live: false,
@@ -423,11 +453,20 @@ pub fn run() -> Result<()> {
             chip: RefCell::new((-1, String::new(), 0.0)),
             fx: RefCell::new(None),
             mask: RefCell::new(None),
-            caption_w: CAPTION_W,
+            caps: [Value::new(0.0, Spring::FADE); 3],
+            caption_hot: None,
+            caption_down: None,
+            cc: [Value::dip(0.0, Spring::LAYOUT), Value::dip(0.0, Spring::LAYOUT), Value::new(1.0, Spring::LAYOUT)],
+            cc_shift: Vec::new(),
+            cc_sel: None,
+            cc_drag: None,
+            row_drag: None,
             size_back: Vec::new(),
             size_again: Vec::new(),
             size_was: 1.0,
             write_due: false,
+            menu_warm: false,
+            launcher_warm: false,
         };
         app.sync();
         app.land();
@@ -437,7 +476,6 @@ pub fn run() -> Result<()> {
         with_app(|app| {
             app.place_layers();
             app.show_layers(true);
-            app.read_caption();
             app.invalidate();
         });
 

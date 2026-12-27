@@ -75,6 +75,30 @@ fn picture() -> Option<IWICBitmap> {
     }
 }
 
+// `photo` at half its size, blurred and saturated.
+fn blurred(ctx: &ID2D1DeviceContext, photo: &ID2D1Bitmap, sigma: f32, saturation: f32) -> Result<ID2D1Bitmap> {
+    unsafe {
+        let size = photo.GetSize();
+        let half = D2D_SIZE_F { width: size.width / 2.0, height: size.height / 2.0 };
+        let target = ctx.CreateCompatibleRenderTarget(Some(&half), None, None, D2D1_COMPATIBLE_RENDER_TARGET_OPTIONS_NONE)?;
+        let dc: ID2D1DeviceContext = target.cast()?;
+        let blur = dc.CreateEffect(&CLSID_D2D1GaussianBlur)?;
+        blur.SetInput(0, photo, true);
+        blur.SetValue(D2D1_GAUSSIANBLUR_PROP_STANDARD_DEVIATION.0 as u32, D2D1_PROPERTY_TYPE_FLOAT, &sigma.to_le_bytes())?;
+        let hard = (D2D1_BORDER_MODE_HARD.0 as u32).to_le_bytes();
+        blur.SetValue(D2D1_GAUSSIANBLUR_PROP_BORDER_MODE.0 as u32, D2D1_PROPERTY_TYPE_ENUM, &hard)?;
+        let vivid = dc.CreateEffect(&CLSID_D2D1Saturation)?;
+        vivid.SetInput(0, &blur.GetOutput()?, true);
+        vivid.SetValue(D2D1_SATURATION_PROP_SATURATION.0 as u32, D2D1_PROPERTY_TYPE_FLOAT, &saturation.to_le_bytes())?;
+        dc.BeginDraw();
+        dc.Clear(Some(&rgba(0.0, 0.0, 0.0, 0.0)));
+        dc.SetTransform(&Matrix3x2::scale(0.5, 0.5));
+        dc.DrawImage(&vivid.GetOutput()?, None, None, D2D1_INTERPOLATION_MODE_LINEAR, D2D1_COMPOSITE_MODE_SOURCE_OVER);
+        dc.EndDraw(None, None)?;
+        target.GetBitmap()
+    }
+}
+
 extern "system" fn layer_proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRESULT {
     match msg {
         // Over the title row's frame, the pointer goes through to the window.
@@ -222,7 +246,7 @@ impl App {
         let (w, h) = (size.width, size.height);
         let source = rect(band[0] * w, band[1] * h, band[2] * w, band[3] * h);
         unsafe { p.ctx.DrawBitmap(&photo, Some(&c), 1.0, D2D1_INTERPOLATION_MODE_LINEAR, Some(&source), None) };
-        Backdrop::Picture(self.frost_picture(p, &photo, source, c).is_some())
+        Backdrop::Picture(self.module == 0 && self.frost_picture(p, &photo, source, c).is_some())
     }
 
     pub(crate) fn blurred_wall(&self, ctx: &ID2D1DeviceContext) -> Option<(ID2D1BitmapBrush1, (f32, f32))> {
@@ -240,35 +264,8 @@ impl App {
         let size = unsafe { photo.GetSize() };
         let half = (size.width / 2.0, size.height / 2.0);
         let sigma = (seam::HOST_BLUR / 3.0).hypot((blur - seam::HOST_BLUR).max(0.0) / 3.0) * size.width / self.real_screen().0;
+        let bitmap = blurred(ctx, &photo, sigma, saturation).ok()?;
         unsafe {
-            let target = ctx
-                .CreateCompatibleRenderTarget(
-                    Some(&D2D_SIZE_F { width: half.0, height: half.1 }),
-                    None,
-                    None,
-                    D2D1_COMPATIBLE_RENDER_TARGET_OPTIONS_NONE,
-                )
-                .ok()?;
-            let dc: ID2D1DeviceContext = target.cast().ok()?;
-            let blurred = dc.CreateEffect(&CLSID_D2D1GaussianBlur).ok()?;
-            blurred.SetInput(0, &photo, true);
-            blurred.SetValue(D2D1_GAUSSIANBLUR_PROP_STANDARD_DEVIATION.0 as u32, D2D1_PROPERTY_TYPE_FLOAT, &sigma.to_le_bytes()).ok()?;
-            blurred
-                .SetValue(
-                    D2D1_GAUSSIANBLUR_PROP_BORDER_MODE.0 as u32,
-                    D2D1_PROPERTY_TYPE_ENUM,
-                    &(D2D1_BORDER_MODE_HARD.0 as u32).to_le_bytes(),
-                )
-                .ok()?;
-            let saturated = dc.CreateEffect(&CLSID_D2D1Saturation).ok()?;
-            saturated.SetInput(0, &blurred.GetOutput().ok()?, true);
-            saturated.SetValue(D2D1_SATURATION_PROP_SATURATION.0 as u32, D2D1_PROPERTY_TYPE_FLOAT, &saturation.to_le_bytes()).ok()?;
-            dc.BeginDraw();
-            dc.Clear(Some(&rgba(0.0, 0.0, 0.0, 0.0)));
-            dc.SetTransform(&Matrix3x2::scale(0.5, 0.5));
-            dc.DrawImage(&saturated.GetOutput().ok()?, None, None, D2D1_INTERPOLATION_MODE_LINEAR, D2D1_COMPOSITE_MODE_SOURCE_OVER);
-            dc.EndDraw(None, None).ok()?;
-            let bitmap = target.GetBitmap().ok()?;
             let props = D2D1_BITMAP_BRUSH_PROPERTIES1 {
                 extendModeX: D2D1_EXTEND_MODE_CLAMP,
                 extendModeY: D2D1_EXTEND_MODE_CLAMP,
@@ -413,5 +410,34 @@ impl App {
         let bitmap: ID2D1Bitmap = unsafe { ctx.CreateBitmapFromWicBitmap(&picture, None) }.ok()?.cast().ok()?;
         *self.photo.borrow_mut() = Some((device, bitmap.clone()));
         Some(bitmap)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use windows::Win32::Graphics::Dxgi::Common::DXGI_FORMAT_B8G8R8A8_UNORM;
+    use windows::Win32::Graphics::Dxgi::IDXGIDevice;
+
+    #[test]
+    fn the_wallpaper_blurs() -> Result<()> {
+        unsafe {
+            _ = CoInitializeEx(None, COINIT_APARTMENTTHREADED);
+            let dxgi: IDXGIDevice = crate::gfx::d3d_device()?.cast()?;
+            let factory: ID2D1Factory1 = D2D1CreateFactory(D2D1_FACTORY_TYPE_SINGLE_THREADED, None)?;
+            let ctx = factory.CreateDevice(&dxgi)?.CreateDeviceContext(D2D1_DEVICE_CONTEXT_OPTIONS_NONE)?;
+            // As in the window: a target of the swap chain's format, mid-frame.
+            let props = D2D1_BITMAP_PROPERTIES1 {
+                pixelFormat: D2D1_PIXEL_FORMAT { format: DXGI_FORMAT_B8G8R8A8_UNORM, alphaMode: D2D1_ALPHA_MODE_PREMULTIPLIED },
+                dpiX: 192.0,
+                dpiY: 192.0,
+                bitmapOptions: D2D1_BITMAP_OPTIONS_TARGET,
+                ..Default::default()
+            };
+            ctx.SetTarget(&ctx.CreateBitmap(D2D_SIZE_U { width: 64, height: 64 }, None, 0, &props)?);
+            ctx.BeginDraw();
+            let photo: ID2D1Bitmap = ctx.CreateBitmapFromWicBitmap(&picture().expect("a wallpaper"), None)?.cast()?;
+            blurred(&ctx, &photo, 10.0, 1.7).map(|_| ())
+        }
     }
 }

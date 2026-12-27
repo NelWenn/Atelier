@@ -34,10 +34,9 @@ impl App {
     }
 
     pub(crate) fn fold(&mut self) {
-        if self.page == WIDGETS {
-            self.s.selected = None;
-        } else {
-            self.cat[self.page] = None;
+        match self.sect() {
+            WIDGETS => self.s.selected = None,
+            sect => self.cat[sect] = None,
         }
     }
 
@@ -62,7 +61,7 @@ impl App {
         let g = self.geo_now();
         let s = g.stage;
         p.transform(Matrix3x2::identity());
-        let edge = match self.s.cfg.edge {
+        let edge = match self.dock_edge() {
             Edge::Bottom | Edge::Top => rect(s.left, s.bottom, s.right, s.bottom + 1.0),
             Edge::Left => rect(s.right, s.top, s.right + 1.0, s.bottom),
             Edge::Right => rect(s.left - 1.0, s.top, s.left, s.bottom),
@@ -73,14 +72,14 @@ impl App {
             let grip = self.grip(&g);
             let hover = self.anim(Ctl::Grip).hover.get();
             let (cx, cy) = (mid(grip).0, mid(grip).1);
-            let pill = if self.s.cfg.edge.vertical() {
+            let pill = if self.dock_edge().vertical() {
                 rect(cx - 2.0, cy - 22.0, cx + 2.0, cy + 22.0)
             } else {
                 rect(cx - 22.0, s.bottom + 6.0, cx + 22.0, s.bottom + 10.0)
             };
-            let pill = if self.s.cfg.edge == Edge::Right {
+            let pill = if self.dock_edge() == Edge::Right {
                 rect(s.left - 10.0, pill.top, s.left - 6.0, pill.bottom)
-            } else if self.s.cfg.edge == Edge::Left {
+            } else if self.dock_edge() == Edge::Left {
                 rect(s.right + 6.0, pill.top, s.right + 10.0, pill.bottom)
             } else {
                 pill
@@ -89,7 +88,9 @@ impl App {
             p.fill(g.leaf, LEAF_RADIUS, pal.surface);
             self.draw_leaf(p, g.leaf);
         }
-        self.draw_rail(p, g.rail);
+        if self.module == 0 {
+            self.draw_rail(p, g.rail);
+        }
         self.draw_tiles(p, &g, open);
     }
 
@@ -114,7 +115,12 @@ impl App {
         p.text(t(name), &f.title, rect(x, r.top + 13.0, free, r.top + 33.0), pal.text);
         p.text(t(about), &f.detail, rect(x, r.top + 33.0, free, r.top + 51.0), pal.muted);
         if self.tryable(leaf) {
-            let hint = t("Survolez une option pour l'essayer sur la barre");
+            let hint = t(match self.module {
+                CC_MODULE => "Survolez une option pour l'essayer sur le panneau",
+                START_MODULE => "Survolez une option pour l'essayer sur le menu",
+                LAUNCHER_MODULE => "Survolez une option pour l'essayer sur la barre de recherche",
+                _ => "Survolez une option pour l'essayer sur la barre",
+            });
             let title = f.width(t(name), &f.title).max(f.width(t(about), &f.detail));
             if x + title + 32.0 + f.width(hint, &f.detail) < free {
                 p.text(hint, &f.detail_end, rect(x + title + 32.0, r.top + 22.0, free, r.top + 42.0), pal.muted);
@@ -158,7 +164,7 @@ impl App {
         let ink = if live { pal.text } else { fade(pal.text, 0.4) };
         match c {
             Ctl::Fold => {
-                let turn = match self.s.cfg.edge {
+                let turn = match self.dock_edge() {
                     Edge::Bottom | Edge::Top => 0.0,
                     Edge::Left => -90.0,
                     Edge::Right => 90.0,
@@ -178,7 +184,9 @@ impl App {
             Leaf::Item(item) => {
                 options::owner(item).is_some_and(|o| !options::values(o, "style").is_empty()) || matches!(item, Item::Start | Item::Apps)
             }
-            Leaf::Cat(page, i) => matches!((page, i), (APPARENCE, 0 | 1 | 2 | 4) | (BARRE, 0)),
+            Leaf::Cat(page, i) => {
+                matches!((page, i), (APPARENCE, 0 | 1 | 2 | 4) | (BARRE, 0) | (CC_SECT, 0 | 2) | (START_SECT, 0) | (LAUNCHER_SECT, 0))
+            }
         }
     }
 }

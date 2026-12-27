@@ -58,7 +58,7 @@ impl Bar {
         let drag = self.pin_drag.as_ref().filter(|d| d.active).zip(self.pointer).map(|(d, p)| (&d.key, p.0 - d.grab, self.lift.get()));
         self.live.pomodoro = self.pomodoro.view(&self.styles);
         self.live.anim = self.anim_start.elapsed().as_secs_f32() % 3600.0;
-        self.live.party = self.party_at.map_or(f32::MAX, |t| t.elapsed().as_secs_f32());
+        self.live.still = self.companion.is_none();
         let model = Model {
             edge: self.place.edge,
             styles: &self.styles,
@@ -88,6 +88,7 @@ impl Bar {
             date: &date,
             volume: self.shown_volume.get(),
             muted: self.muted,
+            controls_on: self.center_on.get(),
             device: &self.device_name,
             trash_full: self.trash_full,
             tilts: &[],
@@ -123,6 +124,11 @@ impl Bar {
         if let Some(eq) = &mut self.eq {
             eq.update(art, playing, s * zoom);
         }
+        let pose = self.pose();
+        if let Some(c) = &mut self.companion {
+            let spot = self.painter.companion.map(|(x, y, size, opacity)| (x * s, y * s, size * s, opacity));
+            c.update(&self.gfx, spot, pose);
+        }
     }
 
     pub(in crate::bar) fn recover(&mut self) {
@@ -133,6 +139,9 @@ impl Bar {
             debug(&format!("renew: {e}"));
         }
         self.painter.forget_bitmaps();
+        if let Some(c) = &mut self.companion {
+            c.forget();
+        }
         self.place_window();
         self.kick();
     }
@@ -206,7 +215,7 @@ impl Bar {
         moving |= step_map(&mut self.hover_fx, dt, 0.0);
         moving |= step_map(&mut self.press_fx, dt, 1.0);
         moving |= step_map(&mut self.rise_fx, dt, 0.0);
-        moving |= self.lift.step(dt);
+        moving |= self.lift.step(dt) | self.center_on.step(dt) | self.step_center(dt) | self.step_start(dt) | self.step_launcher(dt);
         let list = &self.list;
         let looks = &mut self.looks;
         self.launching.retain_mut(|(key, since, last)| {
@@ -294,6 +303,9 @@ impl Bar {
             if let Some(eq) = &mut self.eq {
                 eq.update(None, false, 1.0);
             }
+            if let Some(c) = &mut self.companion {
+                c.update(&self.gfx, None, Pose::Idle);
+            }
         } else {
             self.set_region(self.reach(self.drawn));
         }
@@ -306,14 +318,23 @@ impl Bar {
         if self.hide.target() != 0.0 || self.next.is_some() {
             return None;
         }
-        let partying = self.party_at.is_some_and(|t| t.elapsed().as_secs_f32() < 1.4);
-        let buddy =
-            self.config.shown(Widget::Timer) && self.styles.pomodoro == PomodoroStyle::Buddy && (self.pomodoro.running() || partying);
         let weather = self.config.shown(Widget::Weather) && self.styles.weather_animate && self.live.weather.is_some();
-        match (weather, buddy) {
-            (true, _) => Some(50),
-            (false, true) => Some(80),
-            _ => None,
+        weather.then_some(50)
+    }
+
+    pub(in crate::bar) fn pose(&self) -> Pose {
+        match self.cameo {
+            Some(Pose::Party) => Pose::Party,
+            Some(p) if !self.pomodoro.running() => p,
+            _ => Pose::of(&self.live.pomodoro),
+        }
+    }
+
+    /// Plays a one-off movement, then goes back to what it was doing.
+    pub(in crate::bar) fn cameo(&mut self, pose: Pose) {
+        if self.styles.pomodoro == PomodoroStyle::Buddy && self.config.shown(Widget::Timer) {
+            self.cameo = Some(pose);
+            unsafe { SetTimer(Some(self.hwnd), TIMER_CAMEO, (pose.clip().secs * 1000.0) as u32, None) };
         }
     }
 
@@ -346,7 +367,7 @@ impl Bar {
             .scene
             .place(false)
             .into_iter()
-            .filter(|p| matches!(self.scene.elem(p).key, Key::Timer | Key::Weather))
+            .filter(|p| self.scene.elem(p).key == Key::Weather)
             .fold(None, |r: Option<(f32, f32)>, p| Some(r.map_or((p.x, p.x + p.w), |(a, b)| (a.min(p.x), b.max(p.x + p.w)))));
         if let Some(r) = range {
             self.render_in(Some(r));

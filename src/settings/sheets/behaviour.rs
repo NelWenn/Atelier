@@ -88,7 +88,7 @@ fn edge_slot(s: D2D_RECT_F, e: Edge) -> D2D_RECT_F {
     }
 }
 
-fn bar_rect(s: D2D_RECT_F, edge: Edge) -> D2D_RECT_F {
+pub(crate) fn bar_rect(s: D2D_RECT_F, edge: Edge) -> D2D_RECT_F {
     let (w, h) = (s.right - s.left, s.bottom - s.top);
     let thick = (w.min(h) * 0.14).clamp(4.0, 12.0);
     let gap = thick * 0.4;

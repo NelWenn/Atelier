@@ -25,6 +25,10 @@ pub(crate) enum Look {
     Centering(usize),
     Visibility(usize),
     Screens(usize),
+    Center(usize),
+    Place(&'static str, usize),
+    CcActive(usize),
+    CcSliders(usize),
 }
 
 impl Look {
@@ -90,6 +94,10 @@ pub(crate) fn apply(cfg: &mut Config, look: Look, folders: &[(String, String)]) 
             true
         }
         Look::Centering(i) => Centering::ALL.get(i).map(|&c| cfg.centering = c).is_some(),
+        Look::Center(i) => pick(cfg, "controls", "center", i),
+        Look::Place(owner, i) => pick(cfg, owner, "place", i),
+        Look::CcActive(i) => pick(cfg, "controls", "active", i),
+        Look::CcSliders(i) => pick(cfg, "controls", "sliders", i),
         Look::Visibility(i) => Visibility::ALL.get(i).map(|&v| cfg.visibility = v).is_some(),
         Look::Screens(i) => {
             cfg.screens = if i == 0 { Screens::Primary } else { Screens::All };
@@ -125,6 +133,10 @@ fn is_set(cfg: &Config, look: Look, folders: &[(String, String)]) -> bool {
         Look::Selection(i) => at("bar", "selection", i),
         Look::Border(i) => at("bar", "border", i),
         Look::Islands(on) => cfg.flag("bar", "islands") == on,
+        Look::Center(i) => at("controls", "center", i),
+        Look::Place(owner, i) => at(owner, "place", i),
+        Look::CcActive(i) => at("controls", "active", i),
+        Look::CcSliders(i) => at("controls", "sliders", i),
         Look::Centering(i) => Centering::ALL.get(i) == Some(&cfg.centering),
         Look::Visibility(i) => Visibility::ALL.get(i) == Some(&cfg.visibility),
         Look::Screens(i) => cfg.screens == if i == 0 { Screens::Primary } else { Screens::All },
@@ -293,6 +305,16 @@ impl App {
             Look::Selection(i) => named("bar", "selection", i),
             Look::Border(i) => named("bar", "border", i),
             Look::Islands(on) => t(if on { "Avec cadres" } else { "Sans cadres" }),
+            Look::Center(i) => named("controls", "center", i),
+            // Short on the card; the caption above names it whole.
+            Look::Place(owner, i) => t(match values(owner, "place").get(i).map_or("", |(v, _)| *v) {
+                "island" => "Sur Contrôles",
+                "start" => "Sur Démarrer",
+                "corner" => "Dans le coin",
+                _ => "Au centre",
+            }),
+            Look::CcActive(i) => named("controls", "active", i),
+            Look::CcSliders(i) => named("controls", "sliders", i),
             Look::Centering(i) => Centering::ALL.get(i).map_or("", |c| c.label()),
             Look::Visibility(i) => Visibility::ALL.get(i).map_or("", |v| v.label()),
             Look::Screens(i) => t(if i == 0 { "Écran principal" } else { "Tous les écrans" }),
@@ -311,6 +333,7 @@ impl App {
                 self.backdrop(p, art, 8.0, 0.15 * i as f32 + 0.1);
                 self.theme_bar(p, art, values("bar", "theme").get(i).map_or("", |(v, _)| *v));
             }
+            Look::Style("startmenu", i) => self.menu_art(p, art, i),
             Look::StartIcon(_) | Look::Selection(_) | Look::Style(..) | Look::Islands(_) => {
                 let item = match look {
                     Look::StartIcon(_) => Item::Start,
@@ -339,6 +362,16 @@ impl App {
                 p.text("\u{E898}", &self.fonts.glyph_lg, art, self.accent_ink());
             }
             Look::Centering(i) => self.centering_art(p, art, i),
+            Look::Center(i) => self.center_art(p, art, i),
+            Look::Place(owner, i) => self.place_art(p, art, owner, i),
+            // The real tile, drawn with this choice.
+            Look::CcActive(_) | Look::CcSliders(_) => {
+                self.backdrop(p, art, 8.0, 0.5);
+                let key = if matches!(look, Look::CcActive(_)) { "wifi" } else { "volume" };
+                let (cx, cy) = mid(art);
+                let tile = rect(cx - 56.0, cy - 22.0, cx + 56.0, cy + 22.0);
+                seam::paint_tile(p.ctx, key, tile, &variant());
+            }
             Look::Visibility(i) => {
                 let s = self.monitor(p, art);
                 match i {

@@ -5,6 +5,7 @@ pub(crate) mod options;
 pub(crate) mod slider;
 
 use super::*;
+use crate::sys::config::CC_ITEMS;
 pub(crate) use slider::{Slide, fraction};
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -16,6 +17,7 @@ pub(crate) enum Flag {
     Opt(&'static str, &'static str),
     Startup,
     Instant,
+    Cc(Cc),
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -118,13 +120,19 @@ pub(crate) enum Ctl {
     Menu(&'static str, &'static str),
     Choose(&'static str, &'static str, usize),
     Field(&'static str, &'static str),
-    Play(&'static str, &'static str, Option<usize>),
     Look(Look),
     CloseSheet,
     Link,
     Quit,
     SizeBack,
     SizeAgain,
+    CcRow(Cc),
+    CcSize(usize, usize),
+    CcPick(Cc),
+    CcHide(Cc),
+    CcGrow(usize),
+    GoCentre,
+    Banner,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -171,7 +179,6 @@ impl Anim {
             Ctl::Swatch(_) => (Spring::FADE, Spring::APPEAR),
             Ctl::Slider(_) => (Spring::HOVER, Spring::FADE),
             Ctl::Pick(..) | Ctl::Menu(..) | Ctl::Choose(..) => (Spring::FADE, Spring::HOVER),
-            Ctl::Play(..) => (Spring::FADE, Spring::APPEAR),
             Ctl::Look(_) => (Spring::FADE, Spring::APPEAR),
             _ => (Spring::FADE, Spring::FADE),
         };
@@ -204,8 +211,8 @@ impl App {
             Ctl::Menu(owner, key) => self.s.menu == Some((owner, key)),
             Ctl::Choose(owner, key, i) => options::chosen(owner, key, &self.s) == Some(i),
             Ctl::Field(owner, key) => self.edit.as_ref().is_some_and(|e| (e.owner, e.key) == (owner, key)),
-            Ctl::Play(..) => self.playing == Some(c),
             Ctl::Look(look) => self.look_on(look),
+            Ctl::CcSize(k, i) => control_center::size(&self.s.cfg, k) == CC_ITEMS[k].sizes[i],
             _ => false,
         };
         let held = self.pressed == Some(Press::Ctl(c));
@@ -275,6 +282,8 @@ impl App {
             }
             Ctl::Slider(slide) if slider::is_fader(slide) => self.draw_fader(p, slide, r, hover),
             Ctl::Slider(slide) => self.draw_ruler(p, slide, r, hover),
+            Ctl::GoCentre => self.draw_go_centre(p, r, hover),
+            Ctl::CcSize(k, i) => self.draw_size_card(p, k, i, r, hover, on),
             Ctl::SizeBack | Ctl::SizeAgain => {
                 let back = c == Ctl::SizeBack;
                 let live = !if back { &self.size_back } else { &self.size_again }.is_empty();
@@ -303,7 +312,6 @@ impl App {
                 p.text(t("Quitter Atelier"), &f.center, r, pal.danger);
             }
             Ctl::Menu(owner, key) => self.draw_menu(p, owner, key, r, hover, on),
-            Ctl::Play(..) => self.draw_play(p, r, hover, on),
             Ctl::Look(look) => self.draw_look(p, look, r, hover, on),
             Ctl::Field(owner, key) => self.draw_field(p, owner, key, r, on),
             Ctl::Pick(..)
@@ -324,7 +332,12 @@ impl App {
             | Ctl::Discard
             | Ctl::Stay
             | Ctl::PanelTab
-            | Ctl::ClosePanel => {}
+            | Ctl::ClosePanel
+            | Ctl::Banner
+            | Ctl::CcRow(_)
+            | Ctl::CcPick(_)
+            | Ctl::CcHide(_)
+            | Ctl::CcGrow(_) => {}
         }
     }
 
@@ -360,6 +373,19 @@ impl App {
                 return;
             },
             Ctl::Look(look) => return self.pick_look(look),
+            Ctl::CcPick(c) => return self.cc_select(c),
+            Ctl::CcRow(c) => return self.cc_row(c),
+            Ctl::CcHide(c) => return self.cc_hide(c),
+            Ctl::CcGrow(_) => return,
+            Ctl::CcSize(k, i) => control_center::set_size(cfg, k, CC_ITEMS[k].sizes[i]),
+            Ctl::Toggle(Flag::Cc(c)) => control_center::toggle(cfg, c),
+            Ctl::GoCentre => return self.show_module(CC_MODULE),
+            Ctl::Banner if self.module == START_MODULE => cfg.set_opt("startmenu", "replace", "true"),
+            Ctl::Banner => {
+                let controls = Item::Widget(Widget::Controls);
+                let at = dock::defaults().layout.iter().position(|&i| i == controls).unwrap_or(cfg.layout.len());
+                cfg.place_item(controls, at.min(cfg.layout.len()));
+            }
             Ctl::SizeBack => return self.step_size(true),
             Ctl::SizeAgain => return self.step_size(false),
             Ctl::Link => return side_panel::open_github(),
@@ -379,7 +405,7 @@ impl App {
                     Flag::Seconds => &mut cfg.clock_seconds,
                     Flag::Spotify => &mut cfg.spotify,
                     Flag::Youtube => &mut cfg.youtube,
-                    Flag::Screen(_) | Flag::Opt(..) | Flag::Startup | Flag::Instant => return,
+                    Flag::Screen(_) | Flag::Opt(..) | Flag::Startup | Flag::Instant | Flag::Cc(_) => return,
                 };
                 *on = !*on;
             }
@@ -434,11 +460,7 @@ impl App {
             Ctl::Choose(owner, key, i) => {
                 self.s.menu = None;
                 Seg::Opt(owner, key).choose(i, &mut self.s);
-                if options::is_tone(key) {
-                    self.play(owner, key, None);
-                }
             }
-            Ctl::Play(owner, key, which) => return self.play(owner, key, which),
             Ctl::Field(owner, key) => return self.begin_edit(owner, key),
         }
         self.commit();
@@ -454,6 +476,7 @@ impl App {
             Flag::Opt(owner, key) => cfg.flag(owner, key),
             Flag::Startup => self.startup,
             Flag::Instant => cfg.instant,
+            Flag::Cc(c) => control_center::shown(cfg, c),
         }
     }
 }

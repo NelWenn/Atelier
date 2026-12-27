@@ -95,11 +95,18 @@ pub(crate) fn slider(l: &mut Layout, name: &'static str, slide: Slide) {
 }
 
 pub(crate) fn is_fader(slide: Slide) -> bool {
-    matches!(slide, Slide::Glass | Slide::Opt("bar", "blur" | "saturation"))
+    matches!(slide, Slide::Glass | Slide::Opt("bar", "blur" | "saturation") | Slide::Opt("controls" | "startmenu" | "launcher", "opacity"))
 }
 
 fn has_diagram(slide: Slide) -> bool {
-    matches!(slide, Slide::Size | Slide::Margin | Slide::Opt("bar", "radius" | "thickness" | "icon" | "padding"))
+    matches!(
+        slide,
+        Slide::Size
+            | Slide::Margin
+            | Slide::Opt("bar", "radius" | "thickness" | "icon" | "padding")
+            | Slide::Opt("controls" | "startmenu", "corner" | "scale")
+            | Slide::Opt("launcher", "corner" | "width")
+    )
 }
 
 fn cut_round(p: &Paint, r: D2D_RECT_F, radius: f32, draw: impl FnOnce()) {
@@ -199,6 +206,11 @@ impl App {
             Slide::Glass => {
                 self.band(p, r, blur, saturation, false);
                 fade_along(p, r, (1.0, 0.0), || p.fill(r, 0.0, D2D1_COLOR_F { a: GLASS_MAX, ..stage::GLASS_TINT }));
+            }
+            // The panel's glass, from see-through to solid.
+            Slide::Opt("controls" | "startmenu" | "launcher", _) => {
+                self.band(p, r, blur, saturation, false);
+                fade_along(p, r, (0.2, 1.0), || p.fill(r, 0.0, rgba(0.078, 0.106, 0.133, 1.0)));
             }
             Slide::Opt(_, "blur") => {
                 self.band(p, r, 0.0, 1.0, true);
@@ -311,7 +323,7 @@ impl App {
         };
         let upright = self.s.cfg.edge.vertical();
         match slide {
-            Slide::Opt(_, "radius") => {
+            Slide::Opt(_, "radius" | "corner") => {
                 p.clip(bx(7.0, 7.0, 28.0, 21.0));
                 p.stroke(bx(8.0, 8.0, 40.0, 40.0), 11.0, accent, 2.0);
                 p.unclip();
@@ -320,6 +332,16 @@ impl App {
                 p.fill(bx(5.0, 9.0, 23.0, 12.0), 6.0, fade(ink, 0.12));
                 p.stroke(bx(5.0, 9.0, 23.0, 12.0), 6.0, fade(ink, 0.75), 1.2);
                 measure((33.0, 8.0), (33.0, 22.0), true, 1.5);
+            }
+            Slide::Opt(_, "width") => {
+                p.fill(bx(5.0, 7.0, 30.0, 9.0), 4.5, fade(ink, 0.12));
+                p.stroke(bx(5.0, 7.0, 30.0, 9.0), 4.5, fade(ink, 0.75), 1.2);
+                measure((5.0, 22.0), (35.0, 22.0), false, 1.5);
+            }
+            Slide::Opt(_, "scale") => {
+                p.stroke(bx(5.0, 10.0, 11.0, 14.0), 3.0, fade(ink, 0.6), 1.2);
+                p.fill(bx(19.0, 4.0, 16.0, 20.0), 4.0, fade(accent, 0.18));
+                p.stroke(bx(19.0, 4.0, 16.0, 20.0), 4.0, accent, 1.4);
             }
             Slide::Opt(_, "icon") => {
                 p.stroke(bx(6.0, 14.0, 8.0, 8.0), 2.0, fade(ink, 0.6), 1.2);

@@ -46,7 +46,10 @@ impl App {
                 self.backdrop(p, r, 8.0, item_seed(item));
                 self.render(p, item, inflate(r, -6.0), None);
             }
-            Tile::Cat(i) => match (self.page, i) {
+            Tile::Cat(i) => match (self.sect(), i) {
+                (CC_SECT, k) => self.cc_tile_art(p, r, k),
+                (START_SECT, k) => self.start_tile_art(p, r, k),
+                (LAUNCHER_SECT, k) => self.launcher_tile_art(p, r, k),
                 (APPARENCE, 0) => {
                     self.backdrop(p, r, 8.0, 0.2);
                     self.theme_bar(p, r, cfg.opt("bar", "theme"));

@@ -29,6 +29,7 @@ fn state(cfg: Config) -> State {
         folders: vec![("Téléchargements".into(), "Téléchargements.lnk".into())],
         saved: cfg.clone(),
         query: String::new(),
+        cc_open: None,
         cfg,
     }
 }
@@ -69,10 +70,8 @@ fn blocks_are_unique_on_a_leaf() {
     let upright = Config { edge: Edge::Left, ..Config::default() };
     states.push(State { menu: Some(("pomodoro", "work")), others: true, ..state(upright) });
     let items = [Item::Clock, Item::Start, Item::Apps, Item::Separator(1)].into_iter().chain(Widget::ALL.map(Item::Widget));
-    let leaves: Vec<Leaf> = (1..PAGES.len())
-        .flat_map(|page| (0..dock::CATS[page].len()).map(move |i| Leaf::Cat(page, i)))
-        .chain(items.map(Leaf::Item))
-        .collect();
+    let leaves: Vec<Leaf> =
+        (1..SECTS).flat_map(|page| (0..dock::CATS[page].len()).map(move |i| Leaf::Cat(page, i))).chain(items.map(Leaf::Item)).collect();
     for s in &states {
         for &leaf in &leaves {
             for (w, h) in [(MIN_SIZE.0, MIN_SIZE.1), (WIDTH, HEIGHT), (1800.0, 1000.0)] {

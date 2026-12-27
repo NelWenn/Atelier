@@ -8,7 +8,7 @@ impl App {
         let text = self.says.1;
         let save = (f.width(t("Enregistrer"), &f.strong_sm) + 28.0).ceil();
         let width = 28.0 + text + 12.0 + 1.0 + 4.0 + 3.0 * 32.0 + 8.0 + save + 4.0;
-        let (x, y) = match self.s.cfg.edge {
+        let (x, y) = match self.dock_edge() {
             Edge::Bottom | Edge::Left => (c.right - PAD - width, c.top + PAD),
             Edge::Top => (c.right - PAD - width, c.bottom - PAD - CAPSULE_H),
             Edge::Right => (c.left + PAD, c.top + PAD),
@@ -26,7 +26,7 @@ impl App {
     }
 
     pub(crate) fn capsule_hit(&self, x: f32, y: f32) -> Option<Option<Hit>> {
-        if self.s.cfg == self.s.saved || self.module != 0 {
+        if self.s.cfg == self.s.saved || self.module > LAUNCHER_MODULE {
             return None;
         }
         let (cap, buttons) = self.capsule(self.geo().stage);
@@ -93,7 +93,7 @@ impl App {
             p.text(glyph, &f.icon, r, if on { white } else { rgba(1.0, 1.0, 1.0, 0.35) });
         }
         p.pop();
-        let dy = if self.s.cfg.edge == Edge::Top { -(CAPSULE_H + 36.0) } else { 0.0 };
+        let dy = if self.dock_edge() == Edge::Top { -(CAPSULE_H + 36.0) } else { 0.0 };
         for (c, r) in buttons {
             let hover = self.anim(c).hover.get().clamp(0.0, 1.0) * a;
             let name = match c {

@@ -3,6 +3,7 @@
 pub(in crate::bar) mod menu;
 pub(in crate::bar) mod peek;
 pub(in crate::bar) mod shelf;
+pub(in crate::bar) mod tray;
 pub(in crate::bar) mod window;
 
 use super::*;
@@ -126,7 +127,8 @@ impl Bar {
 
     pub(in crate::bar) fn show_tip(&mut self) {
         let Some(hit) = self.hover else { return };
-        if self.pressed.is_some() || self.dragging || self.pin_drag.is_some() || self.menu.is_some() || self.peek.is_some() {
+        let busy = self.menu.is_some() || self.peek.is_some() || self.center.is_some() || self.start.is_some();
+        if self.pressed.is_some() || self.dragging || self.pin_drag.is_some() || busy {
             return;
         }
         let Some(text) = self.tip_text(hit) else { return };

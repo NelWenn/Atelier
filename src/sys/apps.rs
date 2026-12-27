@@ -155,6 +155,27 @@ pub fn open_task_manager(id: &str) {
     });
 }
 
+pub fn launch(id: &str) {
+    let id = id.to_owned();
+    spawn(move || _ = start(&id, None));
+}
+
+pub fn open_file(path: &str) {
+    let path = path.to_owned();
+    spawn(move || _ = execute(&path, None));
+}
+
+pub fn launch_as_admin(id: &str) {
+    let item = HSTRING::from(format!(r"shell:AppsFolder\{id}"));
+    spawn(move || unsafe { _ = ShellExecuteW(None, w!("runas"), &item, PCWSTR::null(), PCWSTR::null(), SW_SHOWNORMAL) });
+}
+
+// The folder that holds a file, with the file selected.
+pub fn show_in_folder(path: &str) {
+    let arg = format!("/select,\"{path}\"");
+    spawn(move || _ = execute("explorer.exe", Some(&arg)));
+}
+
 // Starting an app can block (slow disk, a dialog): done on its own STA thread.
 fn spawn(f: impl FnOnce() + Send + 'static) {
     let _ = std::thread::Builder::new().spawn(move || {

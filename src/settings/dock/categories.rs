@@ -73,7 +73,7 @@ const fn cat(name: &'static str, about: &'static str, glyph: &'static str, sets:
     Cat { name, about, glyph, sets }
 }
 
-pub(crate) const CATS: [&[Cat]; 4] = [
+pub(crate) const CATS: [&[Cat]; SECTS] = [
     &[],
     &[
         cat("Thème", "Un ensemble de réglages tout prêt pour la barre", "\u{E790}", &[Set::Theme]),
@@ -107,6 +107,78 @@ pub(crate) const CATS: [&[Cat]; 4] = [
         cat("Écrans", "Les écrans qui ont une barre", "\u{E7F4}", &[Set::Screens]),
         cat("Visibilité", "Quand la barre se montre", "\u{E7B3}", &[Set::Visibility]),
     ],
+    &[
+        cat(
+            "Style",
+            "La disposition du panneau, sa taille et sa place",
+            "\u{E80A}",
+            &[Set::Opt("controls", "center"), Set::Opt("controls", "scale"), Set::Opt("controls", "place")],
+        ),
+        cat("Éléments", "Ce que contient le panneau, dans l'ordre où il s'affiche", "\u{F0E2}", &[Set::Opt("controls", "items")]),
+        cat(
+            "Apparence",
+            "Le fond du panneau, ses tuiles et ses curseurs",
+            "\u{E790}",
+            &[
+                Set::Opt("controls", "opacity"),
+                Set::Opt("controls", "corner"),
+                Set::Opt("controls", "active"),
+                Set::Opt("controls", "sliders"),
+                Set::Opt("controls", "labels"),
+                Set::Opt("controls", "status"),
+            ],
+        ),
+        cat("Pied de panneau", "Les boutons sous le panneau, dans leur ordre", "\u{E8FD}", &[Set::Opt("controls", "footer")]),
+    ],
+    &[
+        cat(
+            "Style",
+            "La disposition du menu, sa place et sa taille",
+            "\u{E80A}",
+            &[Set::Opt("startmenu", "style"), Set::Opt("startmenu", "place"), Set::Opt("startmenu", "scale")],
+        ),
+        cat(
+            "Contenu",
+            "Ce que le menu montre en plus de vos applications",
+            "\u{E8FD}",
+            &[
+                Set::Opt("startmenu", "recents"),
+                Set::Opt("startmenu", "media"),
+                Set::Opt("startmenu", "agenda"),
+                Set::Opt("startmenu", "weather"),
+            ],
+        ),
+        cat("Apparence", "Le fond du menu et ses coins", "\u{E790}", &[Set::Opt("startmenu", "opacity"), Set::Opt("startmenu", "corner")]),
+        cat(
+            "Ouverture",
+            "Ce qui ouvre le menu d'Atelier",
+            "\u{E8A7}",
+            &[Set::Opt("startmenu", "replace"), Set::Opt("startmenu", "winkey")],
+        ),
+    ],
+    &[
+        cat(
+            "Fonctions",
+            "Ce que la recherche trouve en plus de vos applications",
+            "\u{E8FD}",
+            &[
+                Set::Opt("launcher", "suggest"),
+                Set::Opt("launcher", "files"),
+                Set::Opt("launcher", "where"),
+                Set::Opt("launcher", "calc"),
+                Set::Opt("launcher", "actions"),
+                Set::Opt("launcher", "online"),
+                Set::Opt("launcher", "web"),
+            ],
+        ),
+        cat(
+            "Apparence",
+            "Sa largeur, son fond et ses coins",
+            "\u{E790}",
+            &[Set::Opt("launcher", "width"), Set::Opt("launcher", "opacity"), Set::Opt("launcher", "corner")],
+        ),
+        cat("Raccourci", "Les touches qui ouvrent la barre de recherche", "\u{E765}", &[Set::Opt("launcher", "keys")]),
+    ],
 ];
 
 pub(crate) fn defaults() -> &'static Config {
@@ -114,8 +186,13 @@ pub(crate) fn defaults() -> &'static Config {
     DEFAULTS.get_or_init(Config::default)
 }
 
+// The control centre's own settings belong to its module, not to the Contrôles item.
+pub(crate) const CENTRE_KEYS: [&str; 11] =
+    ["center", "items", "footer", "place", "scale", "opacity", "corner", "active", "sliders", "labels", "status"];
+
 fn owner_changes(owner: &str, a: &Config, b: &Config) -> usize {
-    config::options_of(owner).iter().filter(|o| a.opt(owner, o.key) != b.opt(owner, o.key)).count()
+    let own = |key: &str| !(owner == "controls" && CENTRE_KEYS.contains(&key));
+    config::options_of(owner).iter().filter(|o| own(o.key) && a.opt(owner, o.key) != b.opt(owner, o.key)).count()
 }
 
 fn looks_changes(a: &Config, b: &Config) -> usize {
@@ -219,7 +296,10 @@ impl App {
                     Item::Widget(_) => String::new(),
                 },
             },
-            Tile::Cat(i) => match (self.page, i) {
+            Tile::Cat(i) => match (self.sect(), i) {
+                (CC_SECT, k) => self.cc_summary(k),
+                (START_SECT, k) => self.start_summary(k),
+                (LAUNCHER_SECT, k) => self.launcher_summary(k),
                 (APPARENCE, 0) if looks::theme_custom(cfg) => format!("{} · {}", name("bar", "theme"), t("personnalisé")),
                 (APPARENCE, 0) => name("bar", "theme"),
                 (APPARENCE, 1) => {
@@ -279,7 +359,7 @@ impl App {
                     Tile::Add => false,
                     Tile::Item(item) => item_pending(item, &self.s.cfg, &self.s.saved) || self.moved.contains(&item),
                     Tile::Cat(i) => {
-                        CATS[self.page].get(i).is_some_and(|c| c.sets.iter().any(|s| s.changes(&self.s.cfg, &self.s.saved) > 0))
+                        CATS[self.sect()].get(i).is_some_and(|c| c.sets.iter().any(|s| s.changes(&self.s.cfg, &self.s.saved) > 0))
                     }
                 };
                 (dot, self.summary(tile))

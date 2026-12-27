@@ -125,7 +125,7 @@ impl App {
                     grid: grid_brush(ctx, k, self.pal().grid, 20.0),
                     fine: grid_brush(ctx, k, self.pal().grid, 6.0),
                     dash: dash_style(ctx),
-                    logo: logo_bitmap(ctx, (22.0 * k).round() as i32),
+                    logo: logo_bitmap(ctx, (24.0 * k).round() as i32),
                     wall: wallpaper_brush(ctx),
                     grads: RefCell::new(Vec::new()),
                 });

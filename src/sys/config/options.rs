@@ -58,8 +58,77 @@ const USAGE_OPTS: &[Opt] = &[
     opt("m3", "Mesure 3", Choice(METRICS), "ram"),
 ];
 const SOUND_OPTS: &[Opt] = &[opt("percent", "Afficher le pourcentage", Toggle, "false")];
-const CONTROLS_OPTS: &[Opt] =
-    &[opt("desktop", "Bouton Afficher le bureau", Toggle, "false"), opt("tray", "Chevron des tâches de fond", Toggle, "true")];
+const CONTROLS_OPTS: &[Opt] = &[
+    opt("desktop", "Bouton Afficher le bureau", Toggle, "false"),
+    opt("tray", "Chevron des tâches de fond", Toggle, "true"),
+    opt(
+        "center",
+        "Centre de contrôle",
+        Choice(&[("islands", "Îlots"), ("fluent", "Panneau Fluent"), ("strip", "Bande déroulante")]),
+        "islands",
+    ),
+    // Ordered "key:size" pairs (CC_ITEMS); absent ones are hidden. Sizes only shape the islands grid.
+    opt("items", "Éléments", Text, CC_DEFAULT),
+    opt("footer", "Pied de panneau", Text, "battery,taskmanager,settings,lock,power"),
+    opt(
+        "place",
+        "Position",
+        Choice(&[("island", "Au-dessus de Contrôles"), ("bar", "Au centre de la barre"), ("corner", "Dans le coin de l'écran")]),
+        "island",
+    ),
+    opt("scale", "Taille du panneau", Range(80.0, 120.0, 5.0, "%"), "100"),
+    opt("opacity", "Opacité du fond", Range(20.0, 100.0, 1.0, "%"), "62"),
+    opt("corner", "Arrondi du panneau", Range(8.0, 36.0, 1.0, "px"), "24"),
+    opt("active", "Tuile active", Choice(&[("accent", "Accent"), ("soft", "Teinte légère"), ("white", "Blanc")]), "accent"),
+    opt("sliders", "Curseurs", Choice(&[("thick", "Épais"), ("thin", "Fins")]), "thick"),
+    opt("labels", "Noms sous les petites tuiles", Toggle, "true"),
+    opt("status", "Détails sous les noms", Toggle, "true"),
+];
+
+/// One element of the control centre: what it is, what it does, and the sizes it can take in the islands grid.
+pub struct CcItem {
+    pub key: &'static str,
+    pub label: &'static str,
+    pub about: &'static str,
+    pub sizes: &'static [&'static str],
+}
+
+const fn cc(key: &'static str, label: &'static str, about: &'static str, sizes: &'static [&'static str]) -> CcItem {
+    CcItem { key, label, about, sizes }
+}
+
+// Grid cells (columns x rows) out of 4 columns: small 1x1, wide 2x1, large 2x2, tall 1x2, full 4x1.
+const TOGGLE_SIZES: &[&str] = &["small", "wide", "large"];
+const SLIDER_SIZES: &[&str] = &["full", "wide", "tall"];
+
+pub const CC_ITEMS: &[CcItem] = &[
+    cc("wifi", "Wi-Fi", "Active le Wi-Fi et liste les réseaux", TOGGLE_SIZES),
+    cc("bluetooth", "Bluetooth", "Active le Bluetooth et montre l'appareil connecté", TOGGLE_SIZES),
+    cc("airplane", "Mode avion", "Ouvre la page Mode avion de Windows", TOGGLE_SIZES),
+    cc("hotspot", "Partage de connexion", "Partage la connexion avec d'autres appareils", TOGGLE_SIZES),
+    cc("focus", "Concentration", "Lance une session du Pomodoro", TOGGLE_SIZES),
+    cc("nightlight", "Éclairage nocturne", "Ouvre la page Éclairage nocturne de Windows", TOGGLE_SIZES),
+    cc("energy", "Économiseur d'énergie", "Indique son état et ouvre sa page dans Windows", TOGGLE_SIZES),
+    cc("accessibility", "Accessibilité", "Ouvre les options d'accessibilité de Windows", TOGGLE_SIZES),
+    cc("cast", "Projeter", "Diffuse l'écran vers un autre appareil", TOGGLE_SIZES),
+    cc("editbar", "Modifier la barre", "Ouvre les réglages d'Atelier", TOGGLE_SIZES),
+    cc("brightness", "Luminosité", "Règle l'écran, s'il le permet", SLIDER_SIZES),
+    cc("volume", "Volume", "Règle le son et la sortie audio", SLIDER_SIZES),
+    cc("media", "Lecture en cours", "Titre, pochette et commandes de lecture", &["full", "large"]),
+    cc("tray", "Applications en arrière-plan", "Les icônes de la zone de notification", &["full", "wide"]),
+];
+
+pub const CC_DEFAULT: &str = "wifi:wide,focus:large,bluetooth:wide,airplane:small,hotspot:small,nightlight:wide,\
+     energy:small,accessibility:small,cast:wide,brightness:full,volume:full,media:full,tray:full";
+
+/// The footer's elements, shown in the order of `controls.footer`.
+pub const CC_FOOTER: &[(&str, &str, &str)] = &[
+    ("battery", "Batterie", "Pourcentage et temps restant"),
+    ("taskmanager", "Gestionnaire des tâches", "L'application choisie dans Applications"),
+    ("settings", "Paramètres", "Les paramètres de Windows"),
+    ("lock", "Verrouiller", "Verrouille la session"),
+    ("power", "Alimentation", "Veille, redémarrer, arrêter"),
+];
 const FOLDERS_OPTS: &[Opt] = &[
     opt("trash", "Corbeille", Toggle, "true"),
     opt(
@@ -166,6 +235,48 @@ const START_OPTS: &[Opt] = &[
         "blue",
     ),
 ];
+const STARTMENU_OPTS: &[Opt] = &[
+    opt(
+        "style",
+        "Style",
+        Choice(&[("classic", "Classique"), ("panes", "Deux volets"), ("pages", "Pages"), ("islands", "Îlots")]),
+        "islands",
+    ),
+    opt(
+        "place",
+        "Position",
+        Choice(&[("bar", "Au centre de la barre"), ("start", "Au-dessus du bouton Démarrer"), ("corner", "Dans le coin de l'écran")]),
+        "bar",
+    ),
+    opt("scale", "Taille du menu", Range(80.0, 120.0, 5.0, "%"), "100"),
+    opt("opacity", "Opacité du fond", Range(20.0, 100.0, 1.0, "%"), "62"),
+    opt("corner", "Arrondi du menu", Range(8.0, 36.0, 1.0, "px"), "28"),
+    opt("recents", "Fichiers récents", Toggle, "true"),
+    opt("media", "Lecture en cours", Toggle, "true"),
+    opt("agenda", "Calendrier", Toggle, "true"),
+    opt("weather", "Météo", Toggle, "true"),
+    opt("replace", "Remplacer le menu de Windows", Toggle, "true"),
+    opt("winkey", "Ouvrir avec la touche Windows", Toggle, "true"),
+];
+const LAUNCHER_OPTS: &[Opt] = &[
+    opt("on", "Barre de recherche", Toggle, "true"),
+    opt("keys", "Raccourci", Choice(&[("win", "Win + Espace"), ("alt", "Alt + Espace"), ("ctrl", "Ctrl + Espace")]), "win"),
+    opt("width", "Largeur", Range(560.0, 840.0, 20.0, "px"), "680"),
+    opt("opacity", "Opacité du fond", Range(20.0, 100.0, 1.0, "%"), "62"),
+    opt("corner", "Arrondi", Range(8.0, 32.0, 1.0, "px"), "24"),
+    opt("suggest", "Suggestions à l'ouverture", Toggle, "true"),
+    opt("files", "Fichiers et dossiers", Toggle, "true"),
+    opt("where", "Où chercher", Choice(&[("home", "Dossiers personnels"), ("all", "Tous les disques")]), "home"),
+    opt("calc", "Calculs et conversions", Toggle, "true"),
+    opt("actions", "Actions et réglages de Windows", Toggle, "true"),
+    opt("online", "Recherche sur le Web", Toggle, "true"),
+    opt(
+        "web",
+        "Moteur de recherche",
+        Choice(&[("google", "Google"), ("duckduckgo", "DuckDuckGo"), ("bing", "Bing"), ("qwant", "Qwant")]),
+        "google",
+    ),
+];
 const BATTERY_OPTS: &[Opt] = &[
     opt("style", "Affichage", Choice(&[("icon", "Pile"), ("ring", "Anneau"), ("percent", "Pourcentage")]), "icon"),
     opt("percent", "Afficher le pourcentage", Toggle, "true"),
@@ -177,7 +288,7 @@ const DISK_OPTS: &[Opt] = &[
     opt("style", "Affichage", Choice(&[("ring", "Anneau"), ("bar", "Jauge"), ("text", "Espace libre")]), "ring"),
 ];
 const TIMER_OPTS: &[Opt] = &[
-    opt("style", "Affichage", Choice(&[("ring", "Anneau"), ("buddy", "Tomate animée"), ("minimal", "Minimal")]), "ring"),
+    opt("style", "Affichage", Choice(&[("ring", "Anneau"), ("buddy", "Compagnon"), ("minimal", "Minimal")]), "ring"),
     opt(
         "work",
         "Travail",
@@ -188,19 +299,6 @@ const TIMER_OPTS: &[Opt] = &[
     opt("long", "Pause longue", Choice(&[("10", "10 min"), ("15", "15 min"), ("20", "20 min"), ("30", "30 min")]), "15"),
     opt("rounds", "Sessions avant la pause longue", Choice(&[("2", "2"), ("3", "3"), ("4", "4"), ("5", "5"), ("6", "6")]), "4"),
     opt("auto", "Enchaîner automatiquement", Toggle, "false"),
-    opt("sound", "Son à chaque fin", Toggle, "true"),
-    opt("tone_focus", "Son de fin de travail", Choice(TONES), "chime"),
-    opt("tone_break", "Son de fin de pause", Choice(TONES), "bell"),
-    opt("tone_long", "Son de la pause longue", Choice(TONES), "celesta"),
-];
-const TONES: &[(&str, &str)] = &[
-    ("chime", "Carillon"),
-    ("bell", "Clochette"),
-    ("celesta", "Célesta"),
-    ("bubble", "Bulle"),
-    ("bowl", "Bol chantant"),
-    ("pluck", "Pincement"),
-    ("none", "Aucun"),
 ];
 const NOTIFICATIONS_OPTS: &[Opt] = &[opt("badge", "Afficher le nombre", Toggle, "true")];
 const WEATHER_OPTS: &[Opt] = &[
@@ -250,6 +348,8 @@ pub fn options_of(owner: &str) -> &'static [Opt] {
         "pomodoro" => TIMER_OPTS,
         "bar" => BAR_OPTS,
         "start" => START_OPTS,
+        "startmenu" => STARTMENU_OPTS,
+        "launcher" => LAUNCHER_OPTS,
         "notifications" => NOTIFICATIONS_OPTS,
         "weather" => WEATHER_OPTS,
         "search" => SEARCH_OPTS,
@@ -282,7 +382,7 @@ pub(super) fn valid(o: &Opt, value: &str) -> bool {
     match o.kind {
         OptKind::Choice(values) => values.iter().any(|(v, _)| *v == value),
         OptKind::Toggle => matches!(value, "true" | "false"),
-        OptKind::Text => value.chars().count() <= 40,
+        OptKind::Text => value.chars().count() <= 400,
         OptKind::Range(min, max, ..) => value.parse::<f32>().is_ok_and(|v| (min..=max).contains(&v)),
     }
 }

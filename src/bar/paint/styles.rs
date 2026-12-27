@@ -217,7 +217,6 @@ pub struct Styles {
     pub long: u32,
     pub rounds: u32,
     pub auto: bool,
-    pub pomodoro_sound: bool,
     pub badge: bool,
     pub weather: WeatherStyle,
     pub fahrenheit: bool,
@@ -292,7 +291,6 @@ impl Styles {
             long: o("pomodoro", "long").parse().unwrap_or(15),
             rounds: o("pomodoro", "rounds").parse().unwrap_or(4).max(1),
             auto: c.flag("pomodoro", "auto"),
-            pomodoro_sound: c.flag("pomodoro", "sound"),
             badge: c.flag("notifications", "badge"),
             weather: match o("weather", "style").as_str() {
                 "temp" => WeatherStyle::Temp,
@@ -404,12 +402,13 @@ impl Styles {
             (Widget::Disk, true) if self.disk == DiskStyle::Text => 48.0,
             (Widget::Timer, false) => match self.pomodoro {
                 PomodoroStyle::Ring => 100.0,
-                PomodoroStyle::Buddy => 96.0,
+                PomodoroStyle::Buddy => 104.0,
                 PomodoroStyle::Minimal => 60.0,
             },
             (Widget::Timer, true) => match self.pomodoro {
                 PomodoroStyle::Minimal => BTN,
-                _ => 72.0,
+                PomodoroStyle::Ring => 70.0,
+                PomodoroStyle::Buddy => 78.0,
             },
             (Widget::Weather, false) => match self.weather {
                 WeatherStyle::Full => 78.0,

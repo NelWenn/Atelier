@@ -21,6 +21,21 @@ impl Painter {
             };
             let key = Hover::Part(hit);
             let r = swapped(m, rect(s.x + bx, INNER_Y, bw, BTN));
+            // Lit in the accent while the control centre is open.
+            let on = if hit == Hit::ControlCenter { m.controls_on } else { 0.0 };
+            if on > 0.002 {
+                self.fill_of(ctx, brush, r, 10.0, with_alpha(self.accent, 0.3 * on));
+                unsafe {
+                    brush.SetColor(&with_alpha(self.accent, 0.7 * on));
+                    let inner = D2D_RECT_F { left: r.left + 0.5, top: r.top + 0.5, right: r.right - 0.5, bottom: r.bottom - 0.5 };
+                    ctx.DrawRoundedRectangle(
+                        &D2D1_ROUNDED_RECT { rect: inner, radiusX: 9.5, radiusY: 9.5 },
+                        brush,
+                        1.0,
+                        None::<&ID2D1StrokeStyle>,
+                    );
+                }
+            }
             self.highlight(ctx, brush, m, &key, r, 10.0);
             let c = center(&r);
             let t = self.lift(m, &key, c, 1.0, 1.0, 0.0);

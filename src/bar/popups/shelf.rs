@@ -146,6 +146,7 @@ impl Bar {
             return;
         }
         self.close_menu();
+        self.close_panels();
         self.hide_tip();
         self.close_peek();
         self.read_shelf(lnk, name, mode);

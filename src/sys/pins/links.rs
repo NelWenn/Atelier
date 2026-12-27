@@ -37,7 +37,7 @@ pub(super) fn ensure(dir: &Path, fill: impl FnOnce(&Path)) -> Option<PathBuf> {
     Some(dir.to_owned())
 }
 
-pub(super) fn link_path(lnk: &Path) -> Option<String> {
+pub(crate) fn link_path(lnk: &Path) -> Option<String> {
     let link = new_link()?;
     unsafe { link.cast::<IPersistFile>().ok()?.Load(&HSTRING::from(lnk), STGM_READ) }.ok()?;
     let pidl = unsafe { link.GetIDList() }.ok()?;

@@ -129,12 +129,17 @@ impl App {
             Line::Caption(text) => {
                 p.text(t(text), &f.caption, rect(x, r.top + 4.0, free, r.bottom), fade(pal.muted, shown));
                 let cfg = &self.s.cfg;
+                let (owner, style) = if self.in_start() { ("startmenu", "style") } else { ("controls", "center") };
                 let set = match text {
                     "COULEURS" => Some(t(looks::accent_name(cfg))),
                     "COULEUR" if !items::own_picture(cfg) => Some(t(looks::chosen_name("start", "color", cfg))),
                     "BORD DE L'ÉCRAN" => Some(cfg.edge.label()),
                     "CENTRAGE" => Some(cfg.centering.label()),
                     "STYLE DE SÉLECTION" => Some(t(looks::chosen_name("bar", "selection", cfg))),
+                    "DISPOSITION" => Some(t(looks::chosen_name(owner, style, cfg))),
+                    "POSITION" => Some(t(looks::chosen_name(owner, "place", cfg))),
+                    "TUILE ACTIVE" => Some(t(looks::chosen_name("controls", "active", cfg))),
+                    "CURSEURS" => Some(t(looks::chosen_name("controls", "sliders", cfg))),
                     _ => None,
                 };
                 if let Some(set) = set {
@@ -175,6 +180,10 @@ impl App {
             Line::Edges => self.draw_edges(p, r, shown),
             Line::Strip(..) => {}
             Line::Folder(i) => self.draw_folder(p, r, i, shown),
+            Line::Cc(c) => {
+                self.draw_cc_row(p, c, rect(r.left + CARD_PAD, r.top + control_center::ROW_GAP, r.right - CARD_PAD, r.bottom), shown, false)
+            }
+            Line::Count(title, n) => self.draw_cc_count(p, title, n, r, shown),
             Line::About => {
                 let color = fade(pal.text, shown);
                 p.text("Atelier", &f.strong_sm, rect(x, r.top, free, r.top + 22.0), color);

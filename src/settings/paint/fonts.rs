@@ -5,14 +5,16 @@ pub(crate) const G_CHECK: &str = "\u{E73E}";
 pub(crate) const G_CHEVRON: &str = "\u{E70D}";
 pub(crate) const G_ADD: &str = "\u{E710}";
 pub(crate) const G_GEAR: &str = "\u{E713}";
-pub(crate) const G_PLAY: &str = "\u{E768}";
 pub(crate) const G_CLOSE: &str = "\u{E711}";
 pub(crate) const G_OPEN: &str = "\u{2197}";
-pub(crate) const G_WAVES: &str = "\u{E995}";
 pub(crate) const G_FIND: &str = "\u{E721}";
 pub(crate) const G_UNDO: &str = "\u{E7A7}";
 pub(crate) const G_RESET: &str = "\u{E72C}";
 pub(crate) const G_REDO: &str = "\u{E7A6}";
+pub(crate) const G_MINIMIZE: &str = "\u{E921}";
+pub(crate) const G_MAXIMIZE: &str = "\u{E922}";
+pub(crate) const G_RESTORE: &str = "\u{E923}";
+pub(crate) const G_CLOSE_WINDOW: &str = "\u{E8BB}";
 
 pub(crate) struct Fonts {
     pub(crate) dw: IDWriteFactory,
@@ -33,6 +35,7 @@ pub(crate) struct Fonts {
     pub(crate) chip: IDWriteTextFormat,
     pub(crate) badge: IDWriteTextFormat,
     pub(crate) label: IDWriteTextFormat,
+    pub(crate) glyph_sm: IDWriteTextFormat,
     pub(crate) icon: IDWriteTextFormat,
     pub(crate) glyph: IDWriteTextFormat,
     pub(crate) glyph_lg: IDWriteTextFormat,
@@ -115,6 +118,7 @@ impl Fonts {
                 chip: centred(format(text, 12.0, DWRITE_FONT_WEIGHT_NORMAL)?)?,
                 badge: centred(format(icons, 8.0, DWRITE_FONT_WEIGHT_BOLD)?)?,
                 label: centred(format(text, 12.0, DWRITE_FONT_WEIGHT_SEMI_BOLD)?)?,
+                glyph_sm: centred(format(icons, 10.0, DWRITE_FONT_WEIGHT_NORMAL)?)?,
                 icon: centred(format(icons, 12.0, DWRITE_FONT_WEIGHT_NORMAL)?)?,
                 glyph: centred(format(icons, 16.0, DWRITE_FONT_WEIGHT_NORMAL)?)?,
                 glyph_lg: centred(format(icons, 20.0, DWRITE_FONT_WEIGHT_NORMAL)?)?,

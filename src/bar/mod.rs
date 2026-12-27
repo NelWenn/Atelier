@@ -1,16 +1,20 @@
 //! The taskbar: its state, entry point and window procedure.
 
+pub(crate) mod center;
 pub(crate) mod comp;
+mod companion;
 pub mod en;
 mod folders;
 mod frames;
 mod input;
+pub(crate) mod launcher;
 mod layout;
 mod paint;
 mod place;
 mod popups;
 pub mod preview;
 mod setup;
+pub(crate) mod start;
 mod state;
 #[cfg(test)]
 mod tests;
@@ -26,13 +30,18 @@ use crate::sys::media::{Command, Media, NowPlaying, Player};
 use crate::sys::notify::Notifications;
 use crate::sys::picture;
 use crate::sys::pins::{self, FolderPin};
+use crate::sys::power;
+use crate::sys::quick::Quick;
 use crate::sys::screens;
-use crate::sys::shell::{self, AppBar, TaskbarGuard};
+use crate::sys::shell::{self, AppBar, TaskbarGuard, WinKey};
 use crate::sys::status::{self, Net, Zone};
 use crate::sys::tasks::{self, TaskList, Tasks, Watch};
+use crate::sys::tray::{self as notify_area, Tray, TrayIcon};
 use crate::sys::usage::{GpuLoad, Sample, Usage};
 use crate::sys::weather::Feed;
-use comp::{Equalizer, Gfx, Layer};
+use center::Center;
+use comp::{Companion, Equalizer, Gfx, Layer};
+use companion::Pose;
 use folders::*;
 use input::*;
 use layout::scene::{self, Key, Scene, Side, Spot};
@@ -43,7 +52,9 @@ use place::*;
 use popups::menu::{self, Menu};
 use popups::peek::{self, Peek};
 use popups::shelf::{self, Shelf};
+use popups::tray::TrayMenu;
 use popups::window::{self as popup, Kind, Popup};
+use start::Start;
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::rc::Rc;
@@ -99,6 +110,16 @@ const WM_SHELF_DRAG: u32 = WM_APP + 11;
 
 const WM_SHELF_MENU: u32 = WM_APP + 12;
 
+const WM_QUICK: u32 = WM_APP + 13;
+
+const WM_TRAY: u32 = WM_APP + 14;
+
+const WM_START: u32 = WM_APP + 15;
+
+const WM_WINKEY: u32 = WM_APP + 16;
+
+const WM_FILES: u32 = WM_APP + 17;
+
 const TIMER_TICK: usize = 1;
 
 const TIMER_FRAME: usize = 2;
@@ -120,6 +141,10 @@ const TIMER_COVER: usize = 9;
 const TIMER_INTENT: usize = 10;
 
 const TIMER_ANIM: usize = 11;
+
+const TIMER_POPUP_TIP: usize = 12;
+
+const TIMER_CAMEO: usize = 13;
 
 const TIP_DELAY: u32 = 400;
 
@@ -238,6 +263,7 @@ pub fn run(monitor: Option<String>) -> Result<()> {
         with_bar(|b| {
             if main {
                 b.guard = shell::guard_native_taskbar();
+                b.tray = Tray::start(hwnd, WM_TRAY);
             }
             b.drop_target = drop::register(hwnd, Box::new(|e| with_bar(|b| b.on_drag(e)).unwrap_or(drop::Answer::No)));
             b.set_watch();
@@ -303,7 +329,8 @@ struct Bar {
     start_pic: Option<(String, std::time::SystemTime, u32, Rc<Icon>)>,
     anim_start: Instant,
     anim_ms: Option<u32>,
-    party_at: Option<Instant>,
+    cameo: Option<Pose>,
+    companion: Option<Companion>,
     pulse: Value,
     title_scroll: Value,
     place: Place,
@@ -363,6 +390,25 @@ struct Bar {
     outside_ms: u32,
     menu_win: Popup,
     menu: Option<Menu>,
+    center_win: Popup,
+    center: Option<Center>,
+    quick: Option<Quick>,
+    center_on: Value,
+    center_shut: bool,
+    start_wins: Vec<Popup>,
+    start: Option<Start>,
+    start_data: start::Data,
+    start_sort: usize,
+    start_shut: bool,
+    // Opened once: its weather is wanted from then on.
+    start_used: bool,
+    winkey: Option<WinKey>,
+    launcher: launcher::Launcher,
+    tray: Option<Tray>,
+    tray_icons: Vec<TrayIcon>,
+    tray_menu: Option<TrayMenu>,
+    tray_shut: bool,
+    pending_tip: Option<(String, RECT)>,
     tasks: Tasks,
     list: TaskList,
     folders: Vec<FolderPin>,

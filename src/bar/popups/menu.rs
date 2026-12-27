@@ -282,6 +282,7 @@ pub fn for_folder(lnk: &str) -> Menu {
 
 impl Bar {
     pub(in crate::bar) fn open_menu(&mut self, mut m: Menu, center: f32) {
+        self.close_panels();
         self.hide_tip();
         self.close_peek();
         (self.shelf, self.shelf_wanted) = (None, None);
@@ -307,6 +308,10 @@ impl Bar {
 
     pub(in crate::bar) fn close_menu(&mut self) -> Option<Menu> {
         self.menu_win.hide();
+        if self.tray_menu.take().is_some() {
+            self.want_tip(None);
+            self.update_shown(true);
+        }
         self.shelf_wanted = None;
         if self.shelf_press.take().is_some() {
             unsafe { _ = ReleaseCapture() };
@@ -404,6 +409,9 @@ impl Bar {
     pub(in crate::bar) fn handle_menu(&mut self, msg: u32, wp: WPARAM, lp: LPARAM) -> Option<LRESULT> {
         if self.shelf.is_some() {
             return self.handle_shelf(msg, wp, lp);
+        }
+        if self.tray_menu.is_some() {
+            return self.handle_tray_menu(msg, wp, lp);
         }
         match msg {
             WM_ACTIVATE if (wp.0 & 0xFFFF) as u32 == WA_INACTIVE => {

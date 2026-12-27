@@ -1,4 +1,4 @@
-//! Composition frost under the stage layer: the bar, the side panel, the capsule.
+//! Composition frost under the stage layer: the bar, the panel or menu, the side panel, the capsule.
 
 use super::*;
 use windows::System::DispatcherQueueController;
@@ -28,7 +28,12 @@ pub(crate) struct Frost {
     bar: Pane,
     sheet: Pane,
     capsule: Pane,
+    // Under all the others.
+    glass: (ContainerVisual, RefCell<Vec<Pane>>),
 }
+
+// The blur and saturation of the real popups.
+const POPUP_LOOK: (f32, f32) = (seam::HOST_BLUR, 1.7);
 
 impl Frost {
     pub(crate) fn new(hwnd: HWND) -> Option<Frost> {
@@ -44,12 +49,14 @@ impl Frost {
             let target = compositor.cast::<ICompositorDesktopInterop>().ok()?.CreateDesktopWindowTarget(hwnd, false).ok()?;
             let root = compositor.CreateContainerVisual().ok()?;
             target.SetRoot(&root).ok()?;
+            let under = compositor.CreateContainerVisual().ok()?;
+            root.Children().ok()?.InsertAtTop(&under).ok()?;
             let bar = pane(&compositor, &root)?;
             let capsule = pane(&compositor, &root)?;
             let sheet = pane(&compositor, &root)?;
-            let frost = Frost { _queue: queue, compositor, _target: target, bar, sheet, capsule };
+            let frost = Frost { _queue: queue, compositor, _target: target, bar, sheet, capsule, glass: (under, RefCell::default()) };
             for panel in [&frost.sheet, &frost.capsule] {
-                panel.frost_look(&frost.compositor, (seam::HOST_BLUR, 1.7), 1.0);
+                panel.frost_look(&frost.compositor, POPUP_LOOK, 1.0);
             }
             Some(frost)
         }
@@ -61,6 +68,21 @@ impl Frost {
         let reach = (blur.max(seam::HOST_BLUR) * scale).round();
         self.bar.frost_look(&self.compositor, (reach, saturation), seam::frost_opacity(blur) * seam::frost_opacity(reach));
         self.bar.show(shown, r, radius, tint, 1.0);
+    }
+
+    // The control centre's, the Start menu's or the search bar's glass, untinted: one pane per shape.
+    pub(crate) fn glass(&self, shapes: &[D2D_RECT_F], radius: f32) {
+        let (under, panes) = &self.glass;
+        let mut panes = panes.borrow_mut();
+        while panes.len() < shapes.len() {
+            let Some(pane) = pane(&self.compositor, under) else { break };
+            pane.frost_look(&self.compositor, POPUP_LOOK, 1.0);
+            panes.push(pane);
+        }
+        for (i, pane) in panes.iter().enumerate() {
+            let shape = shapes.get(i);
+            pane.show(shape.is_some(), shape.copied().unwrap_or_default(), radius, rgba(0.0, 0.0, 0.0, 0.0), 1.0);
+        }
     }
 
     pub(crate) fn sheet(&self, r: D2D_RECT_F, radius: f32, tint: D2D1_COLOR_F, shown: bool) {

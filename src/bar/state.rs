@@ -6,7 +6,8 @@ impl Bar {
     pub(in crate::bar) fn arm_tick(&self) {
         let t = unsafe { GetLocalTime() };
         let ms = u32::from(t.wMilliseconds.min(999));
-        let wait = if self.config.clock_seconds { 1000 - ms } else { (60 - u32::from(t.wSecond.min(59))) * 1000 - ms };
+        let seconds = self.config.clock_seconds || self.center_ticks() || self.start_ticks();
+        let wait = if seconds { 1000 - ms } else { (60 - u32::from(t.wSecond.min(59))) * 1000 - ms };
         unsafe { SetTimer(Some(self.hwnd), TIMER_TICK, wait.min(1000) + 5, None) };
     }
 
@@ -42,6 +43,10 @@ impl Bar {
             self.sync(true);
         }
         self.scroll_title();
+        self.tick_center();
+        if self.start_ticks() {
+            self.draw_start();
+        }
         if self.rings.iter().any(Value::moving) || self.shown_volume.moving() || self.pulse.moving() || self.title_scroll.moving() {
             self.kick();
         }
@@ -102,16 +107,8 @@ impl Bar {
         if self.pomodoro.over() {
             let was = self.pomodoro.phase;
             self.pomodoro.next(&self.styles);
-            if self.styles.pomodoro_sound {
-                let tone = match (was, self.pomodoro.phase) {
-                    (Phase::Work, Phase::Long) => "tone_long",
-                    (Phase::Work, _) => "tone_focus",
-                    _ => "tone_break",
-                };
-                crate::sys::sounds::play(self.config.opt("pomodoro", tone));
-            }
             if was == Phase::Work {
-                self.party_at = Some(Instant::now());
+                self.cameo(Pose::Party);
             }
             self.timer_run.set(if self.pomodoro.running() { 1.0 } else { 0.0 });
             self.pulse.kick(9.0);
@@ -132,7 +129,7 @@ impl Bar {
             _ => {}
         }
         let (city, f, en) = (self.styles.city.clone(), self.styles.fahrenheit, crate::sys::i18n::english());
-        match (self.config.shown(Widget::Weather), &self.weather) {
+        match (self.config.shown(Widget::Weather) || self.start_weather(), &self.weather) {
             (true, None) => self.weather = Some(Feed::start(city, f, en, ping(WM_WEATHER))),
             (true, Some(feed)) => feed.set(&city, f, en),
             (false, Some(_)) => (self.weather, self.live.weather) = (None, None),
@@ -288,6 +285,8 @@ impl Bar {
         let _ = self.layer.set_tint(D2D1_COLOR_F { a: self.config.glass, ..TINT });
         self.close_peek();
         self.hide_tip();
+        self.close_panels();
+        self.apply_start();
         self.arm_tick();
         if self.others.is_some() {
             self.update_screens();

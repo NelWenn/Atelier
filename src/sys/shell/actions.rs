@@ -2,11 +2,14 @@
 
 use windows::Win32::UI::Input::KeyboardAndMouse::{
     INPUT, INPUT_0, INPUT_KEYBOARD, KEYBD_EVENT_FLAGS, KEYBDINPUT, KEYEVENTF_EXTENDEDKEY, KEYEVENTF_KEYUP, SendInput, VIRTUAL_KEY, VK_A,
-    VK_CONTROL, VK_D, VK_LWIN, VK_N, VK_S, VK_SPACE, VK_V, VK_W,
+    VK_B, VK_CONTROL, VK_D, VK_K, VK_LWIN, VK_N, VK_RETURN, VK_S, VK_SPACE, VK_V, VK_W,
 };
 use windows::Win32::UI::Shell::ShellExecuteW;
 use windows::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL;
 use windows::core::{HSTRING, PCWSTR, Param, w};
+
+// Marks the keys pressed here, for the Windows key watcher to ignore.
+pub(super) const OWN_KEYS: usize = 0xA7E1;
 
 pub fn open_start() {
     press(&[VK_LWIN]);
@@ -40,9 +43,24 @@ pub fn next_keyboard_layout() {
     press(&[VK_LWIN, VK_SPACE]);
 }
 
-fn press(keys: &[VIRTUAL_KEY]) {
+pub fn open_cast() {
+    press(&[VK_LWIN, VK_K]);
+}
+
+// Win+B focuses the notification area, Enter opens its hidden icons.
+pub fn open_tray_overflow() {
+    let inputs = [chord(&[VK_LWIN, VK_B]), chord(&[VK_RETURN])].concat();
+    unsafe { SendInput(&inputs, size_of::<INPUT>() as i32) };
+}
+
+pub(super) fn press(keys: &[VIRTUAL_KEY]) {
     let inputs = chord(keys);
     unsafe { SendInput(&inputs, size_of::<INPUT>() as i32) };
+}
+
+// Windows only lets the process behind the last input come to the front: an empty one makes it us.
+pub fn claim_foreground() {
+    unsafe { SendInput(&[INPUT::default()], size_of::<INPUT>() as i32) };
 }
 
 fn chord(keys: &[VIRTUAL_KEY]) -> Vec<INPUT> {
@@ -51,7 +69,7 @@ fn chord(keys: &[VIRTUAL_KEY]) -> Vec<INPUT> {
         if vk == VK_LWIN {
             flags |= KEYEVENTF_EXTENDEDKEY;
         }
-        let ki = KEYBDINPUT { wVk: vk, dwFlags: flags, ..Default::default() };
+        let ki = KEYBDINPUT { wVk: vk, dwFlags: flags, dwExtraInfo: OWN_KEYS, ..Default::default() };
         INPUT { r#type: INPUT_KEYBOARD, Anonymous: INPUT_0 { ki } }
     };
     keys.iter().map(|&k| key(k, false)).chain(keys.iter().rev().map(|&k| key(k, true))).collect()

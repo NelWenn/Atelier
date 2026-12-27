@@ -4,9 +4,12 @@ pub(crate) mod app_loader;
 pub(crate) mod appearance;
 pub(crate) mod applications;
 pub(crate) mod behaviour;
+pub(crate) mod control_center;
 mod draw;
 pub(crate) mod items;
+pub(crate) mod launcher;
 mod springs;
+pub(crate) mod start_menu;
 
 use super::*;
 pub(crate) use springs::{Pages, Slot, place};
@@ -29,6 +32,8 @@ pub(crate) enum Line {
     Edges,
     Strip(&'static str, usize),
     Folder(usize),
+    Cc(Cc),
+    Count(&'static str, usize),
 }
 
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -48,6 +53,7 @@ pub(crate) fn key_of(el: El) -> Option<Key> {
     match el {
         El::Panel(name) => Some(Key::Panel(name)),
         El::Line(Line::Text(title, _, _), _) => Some(Key::Line(Line::Text(title, "", false))),
+        El::Line(Line::Count(title, _), _) => Some(Key::Line(Line::Count(title, 0))),
         El::Line(line, _) => Some(Key::Line(line)),
         El::Ctl(_) => None,
     }
@@ -247,6 +253,17 @@ pub(crate) fn layout(leaf: Leaf, r: D2D_RECT_F, s: &State) -> Layout {
         Leaf::Cat(APPLICATIONS, 0) => applications::picker(&mut l, s, Role::FileManager),
         Leaf::Cat(APPLICATIONS, 1) => applications::picker(&mut l, s, Role::TaskManager),
         Leaf::Cat(APPLICATIONS, _) => applications::media(&mut l),
+        Leaf::Cat(CC_SECT, 0) => control_center::style(&mut l),
+        Leaf::Cat(CC_SECT, 1) => control_center::elements(&mut l, s),
+        Leaf::Cat(CC_SECT, 2) => control_center::appearance(&mut l, s),
+        Leaf::Cat(CC_SECT, _) => control_center::footer(&mut l, s),
+        Leaf::Cat(START_SECT, 0) => start_menu::style(&mut l),
+        Leaf::Cat(START_SECT, 1) => start_menu::content(&mut l),
+        Leaf::Cat(START_SECT, 2) => start_menu::appearance(&mut l),
+        Leaf::Cat(START_SECT, _) => start_menu::opening(&mut l),
+        Leaf::Cat(LAUNCHER_SECT, 0) => launcher::features(&mut l, s),
+        Leaf::Cat(LAUNCHER_SECT, 1) => launcher::appearance(&mut l),
+        Leaf::Cat(LAUNCHER_SECT, _) => launcher::shortcut(&mut l, s),
         Leaf::Cat(_, 0) => behaviour::position(&mut l, s),
         Leaf::Cat(_, 1) => behaviour::screens(&mut l, s),
         Leaf::Cat(..) => behaviour::visibility(&mut l, s),

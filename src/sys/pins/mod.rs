@@ -6,7 +6,7 @@ mod links;
 pub use folders::{
     FolderItem, FolderPin, folder_icon, folder_items, folders, open, open_path, pick_folder, pin_folder, reorder_folders, unpin_folder,
 };
-pub(crate) use links::{display_name, file_description, is_folder, item_name};
+pub(crate) use links::{display_name, file_description, is_folder, item_name, link_path};
 
 use std::fs;
 use std::path::{Path, PathBuf};

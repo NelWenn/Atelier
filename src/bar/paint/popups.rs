@@ -128,6 +128,35 @@ impl Painter {
         }
     }
 
+    pub fn paint_tray(&mut self, ctx: &ID2D1DeviceContext, icons: &[crate::sys::tray::TrayIcon], hover: Option<usize>) {
+        let Some(brush) = self.begin(ctx) else { return };
+        let n = icons.len();
+        let (w, h) = super::super::popups::tray::size(n);
+        self.frame(ctx, &brush, w, h, 14.0);
+        for (i, t) in icons.iter().enumerate() {
+            let r = super::super::popups::tray::cell(i, n);
+            let inner = D2D_RECT_F { left: r.left + 2.0, top: r.top + 2.0, right: r.right - 2.0, bottom: r.bottom - 2.0 };
+            if hover == Some(i) {
+                fill(ctx, &brush, inner, 10.0, ROW_HOVER);
+            }
+            if let Some(icon) = &t.icon
+                && let Some(b) = self.app_bitmap(ctx, &t.key, icon)
+            {
+                let c = center(&r);
+                unsafe {
+                    ctx.DrawBitmap(
+                        &b,
+                        Some(&rect(c.x - 10.0, c.y - 10.0, 20.0, 20.0)),
+                        1.0,
+                        D2D1_INTERPOLATION_MODE_HIGH_QUALITY_CUBIC,
+                        None,
+                        None,
+                    )
+                };
+            }
+        }
+    }
+
     pub fn paint_shelf(&mut self, ctx: &ID2D1DeviceContext, sh: &mut Shelf) {
         let Some(brush) = self.begin(ctx) else { return };
         if sh.bitmaps.len() != sh.items.len() {

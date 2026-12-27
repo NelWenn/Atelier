@@ -20,6 +20,7 @@ const ROW: f32 = 28.0;
 const ROOM: [f32; 2] = [128.0, 360.0];
 const LEAF_LEAST: [f32; 2] = [160.0, 360.0];
 const LEAF_WANT: [f32; 2] = [324.0, 560.0];
+const LEAF_CC: [f32; 2] = [324.0, 476.0];
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(crate) enum Leaf {
@@ -43,16 +44,18 @@ pub(crate) struct Geo {
     range: (f32, f32),
 }
 
-pub(crate) fn geo(w: f32, h: f32, edge: Edge, split: Option<f32>, open: bool, bar: f32) -> Geo {
+// Without a rail, the tiles take its place. `want` is the leaf's preferred size across.
+pub(crate) fn geo(w: f32, h: f32, edge: Edge, split: Option<f32>, open: bool, bar: f32, rail: bool) -> Geo {
     let upright = usize::from(edge.vertical());
     let least = (bar + ROOM[upright]).round();
+    let want = if rail { LEAF_WANT } else { LEAF_CC };
     if upright == 0 {
         let dock = h - PAD - DOCK_H;
-        let rail = rect(PAD, dock, PAD + RAIL_W, h - PAD);
+        let rail = rect(PAD, dock, PAD + if rail { RAIL_W } else { -GAP }, h - PAD);
         let tiles = rect(rail.right + GAP, dock, (w - PAD).max(rail.right + GAP + 1.0), h - PAD);
         let room = dock - GAP - PAD - TOP;
         let most = (room - LEAF_LEAST[0]).max(least);
-        let across = if open { split.unwrap_or(room - LEAF_WANT[0]).clamp(least, most) } else { (room + GAP).max(least) };
+        let across = if open { split.unwrap_or(room - want[0]).clamp(least, most) } else { (room + GAP).max(least) };
         let y = (TOP + across).round();
         let bottom = (dock - GAP).max(y + PAD);
         let leaf = if open { rect(PAD, y + PAD, w - PAD, bottom) } else { rect(PAD, bottom, w - PAD, bottom) };
@@ -60,11 +63,11 @@ pub(crate) fn geo(w: f32, h: f32, edge: Edge, split: Option<f32>, open: bool, ba
     }
     let left = edge == Edge::Left;
     let col = if left { rect(w - PAD - COLUMN_W, TOP + PAD, w - PAD, h - PAD) } else { rect(PAD, TOP + PAD, PAD + COLUMN_W, h - PAD) };
-    let rail = rect(col.left, col.top, col.right, col.top + DOCK_H);
+    let rail = rect(col.left, col.top, col.right, col.top + if rail { DOCK_H } else { -GAP });
     let tiles = rect(col.left, rail.bottom + GAP, col.right, col.bottom.max(rail.bottom + GAP + 1.0));
     let room = w - COLUMN_W - 2.0 * PAD - GAP;
     let most = (room - LEAF_LEAST[1]).max(least);
-    let across = if open { split.unwrap_or(room - LEAF_WANT[1]).clamp(least, most) } else { (room + GAP).max(least) }.round();
+    let across = if open { split.unwrap_or(room - want[1]).clamp(least, most) } else { (room + GAP).max(least) }.round();
     let (stage, leaf) = if left {
         let inner = (col.left - GAP).max(across + PAD);
         (
@@ -106,10 +109,37 @@ impl App {
         cfg.margin + cfg.opt("bar", "thickness").parse::<f32>().unwrap_or(62.0) * cfg.size
     }
 
-    pub(crate) fn geo(&self) -> Geo {
+    // The bar module sits on the bar's edge; the control centre on its panel's shape; the Start menu and the search bar on the left.
+    pub(crate) fn dock_edge(&self) -> Edge {
+        match self.module {
+            CC_MODULE => self.cc_edge(),
+            START_MODULE | LAUNCHER_MODULE => Edge::Left,
+            _ => self.s.cfg.edge,
+        }
+    }
+
+    // The section whose tiles and leaves show: the rail's, or the module's own.
+    pub(crate) fn sect(&self) -> usize {
+        match self.module {
+            CC_MODULE => CC_SECT,
+            START_MODULE => START_SECT,
+            LAUNCHER_MODULE => LAUNCHER_SECT,
+            _ => self.page,
+        }
+    }
+
+    fn split_slot(&self) -> usize {
+        usize::from(self.dock_edge().vertical()) + 2 * self.module
+    }
+
+    fn geo_open(&self, open: bool) -> Geo {
         let (w, h) = self.dims();
-        let edge = self.s.cfg.edge;
-        geo(w, h, edge, self.split[usize::from(edge.vertical())], self.leaf().is_some(), self.bar_room())
+        let bar = self.module == 0;
+        geo(w, h, self.dock_edge(), self.split[self.split_slot()], open, if bar { self.bar_room() } else { 0.0 }, bar)
+    }
+
+    pub(crate) fn geo(&self) -> Geo {
+        self.geo_open(self.leaf().is_some())
     }
 
     pub(crate) fn geo_now(&self) -> Geo {
@@ -118,10 +148,11 @@ impl App {
     }
 
     pub(crate) fn leaf(&self) -> Option<Leaf> {
-        if self.module != 0 {
+        if self.module > LAUNCHER_MODULE {
             return None;
         }
-        if self.page == WIDGETS { self.s.selected.map(Leaf::Item) } else { self.cat[self.page].map(|i| Leaf::Cat(self.page, i)) }
+        let sect = self.sect();
+        if sect == WIDGETS { self.s.selected.map(Leaf::Item) } else { self.cat[sect].map(|i| Leaf::Cat(sect, i)) }
     }
 
     pub(crate) fn page_layout(&self) -> Option<(Leaf, &Layout)> {
@@ -129,9 +160,7 @@ impl App {
     }
 
     pub(crate) fn leaf_area(&self) -> D2D_RECT_F {
-        let (w, h) = self.dims();
-        let edge = self.s.cfg.edge;
-        content(geo(w, h, edge, self.split[usize::from(edge.vertical())], true, self.bar_room()).leaf)
+        content(self.geo_open(true).leaf)
     }
 
     pub(crate) fn drawer_hit(&self, x: f32, y: f32) -> Option<Hit> {
@@ -147,7 +176,7 @@ impl App {
                 return self.page_hit(&g, x, y);
             }
         }
-        if inside(&g.rail, x, y) {
+        if self.module == 0 && inside(&g.rail, x, y) {
             let i = ((y - g.rail.top - 4.0) / ROW).floor();
             return (i >= 0.0 && (i as usize) < PAGES.len()).then_some(Hit::Nav(i as usize));
         }
@@ -187,7 +216,7 @@ impl App {
 
     fn grip(&self, g: &Geo) -> D2D_RECT_F {
         let s = g.stage;
-        match self.s.cfg.edge {
+        match self.dock_edge() {
             Edge::Bottom | Edge::Top => rect(mid(s).0 - 44.0, s.bottom, mid(s).0 + 44.0, s.bottom + 28.0),
             Edge::Left => rect(s.right, mid(s).1 - 44.0, s.right + 28.0, mid(s).1 + 44.0),
             Edge::Right => rect(s.left - 28.0, mid(s).1 - 44.0, s.left, mid(s).1 + 44.0),
@@ -196,7 +225,7 @@ impl App {
 
     pub(crate) fn take_grip(&mut self, x: f32, y: f32) {
         let s = self.geo().stage;
-        self.grip_off = match self.s.cfg.edge {
+        self.grip_off = match self.dock_edge() {
             Edge::Bottom | Edge::Top => y - s.bottom,
             Edge::Left => x - s.right,
             Edge::Right => x - s.left,
@@ -205,7 +234,7 @@ impl App {
 
     pub(crate) fn drag_grip(&mut self, x: f32, y: f32) -> bool {
         let (w, _) = self.dims();
-        let edge = self.s.cfg.edge;
+        let edge = self.dock_edge();
         let across = match edge {
             Edge::Bottom | Edge::Top => y - self.grip_off - TOP,
             Edge::Left => x - self.grip_off,
@@ -213,7 +242,7 @@ impl App {
         };
         let (least, most) = self.geo().range;
         let to = across.clamp(least, most).round();
-        let slot = &mut self.split[usize::from(edge.vertical())];
+        let slot = &mut self.split[self.split_slot()];
         if *slot == Some(to) {
             return false;
         }

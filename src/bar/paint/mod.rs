@@ -1,6 +1,7 @@
 //! The painter: the bar drawn with Direct2D in scene DIPs.
 
 mod apps;
+mod center;
 mod clock;
 mod controls;
 mod draw;
@@ -16,10 +17,11 @@ mod popups;
 mod sound;
 mod start;
 mod styles;
-mod svg;
+pub(in crate::bar) mod svg;
 mod usage;
 mod weather;
 
+pub(in crate::bar) use center::CenterLook;
 use draw::*;
 use gadgets::*;
 pub use hits::*;
@@ -221,6 +223,9 @@ struct Fonts {
     letter: IDWriteTextFormat,
     menu: IDWriteTextFormat,
     header: IDWriteTextFormat,
+    field: IDWriteTextFormat,
+    huge: IDWriteTextFormat,
+    query: IDWriteTextFormat,
 }
 
 pub(in crate::bar) enum Ink {
@@ -233,10 +238,14 @@ pub struct Painter {
     dw: IDWriteFactory,
     fonts: Fonts,
     stroke: ID2D1StrokeStyle,
+    dash: Option<ID2D1StrokeStyle>,
     geos: HashMap<&'static str, ID2D1PathGeometry>,
     icons: HashMap<String, (*const Icon, ID2D1Bitmap)>,
     art: Option<(*const Icon, ID2D1Bitmap)>,
     base: Matrix3x2,
+    window: Matrix3x2,
+    /// Where the companion sits: left, top, size in the window's DIPs, and its opacity.
+    pub companion: Option<(f32, f32, f32, f32)>,
     pub accent: D2D1_COLOR_F,
     pub accent2: Option<D2D1_COLOR_F>,
     islands: bool,
@@ -282,6 +291,9 @@ impl Painter {
                 letter: make(display, 14.0, DWRITE_FONT_WEIGHT_SEMI_BOLD, false)?,
                 menu: make(text, 13.0, DWRITE_FONT_WEIGHT_NORMAL, true)?,
                 header: make(text, 11.0, DWRITE_FONT_WEIGHT_SEMI_BOLD, true)?,
+                field: make(text, 14.0, DWRITE_FONT_WEIGHT_NORMAL, true)?,
+                huge: make(display, 36.0, DWRITE_FONT_WEIGHT_SEMI_BOLD, false)?,
+                query: make(display, 22.0, DWRITE_FONT_WEIGHT_NORMAL, false)?,
             };
             let props = D2D1_STROKE_STYLE_PROPERTIES {
                 startCap: D2D1_CAP_STYLE_ROUND,
@@ -298,10 +310,13 @@ impl Painter {
                 dw,
                 fonts,
                 stroke,
+                dash: None,
                 geos: HashMap::new(),
                 icons: HashMap::new(),
                 art: None,
                 base: Matrix3x2::identity(),
+                window: Matrix3x2::identity(),
+                companion: None,
                 accent: ACCENT,
                 accent2: None,
                 islands: true,
@@ -316,6 +331,10 @@ impl Painter {
         unsafe {
             let mut window = Matrix3x2::identity();
             ctx.GetTransform(&mut window);
+            if m.only.is_none() {
+                self.companion = None;
+            }
+            self.window = window;
             let at = if m.edge.vertical() { Matrix3x2::translation(m.top, m.origin) } else { Matrix3x2::translation(m.origin, m.top) };
             self.base = Matrix3x2::scale(m.zoom, m.zoom) * at * window;
             ctx.SetTransform(&self.base);

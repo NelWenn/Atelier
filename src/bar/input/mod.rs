@@ -15,6 +15,23 @@ impl Bar {
             }
             return self.handle_preview(msg, lp);
         }
+        if hwnd == self.center_win.hwnd {
+            if msg == WM_TIMER && self.center_win.on_timer(wp.0) {
+                self.center_win.release();
+                return Some(LRESULT(0));
+            }
+            return self.handle_center(msg, wp, lp);
+        }
+        if let Some(i) = self.start_wins.iter().position(|w| w.hwnd == hwnd) {
+            if msg == WM_TIMER && self.start_wins[i].on_timer(wp.0) {
+                self.start_wins[i].release();
+                return Some(LRESULT(0));
+            }
+            return self.handle_start(i, msg, wp, lp);
+        }
+        if self.launcher.is(hwnd) {
+            return self.handle_launcher(msg, wp, lp);
+        }
         if hwnd == self.menu_win.hwnd {
             if msg == WM_TIMER && self.menu_win.on_timer(wp.0) {
                 return Some(LRESULT(0));
@@ -42,7 +59,12 @@ impl Bar {
             }
             return Some(LRESULT(0));
         }
+        // Our own announcement to the tray icons' apps: Explorer has not restarted.
+        if msg == self.taskbar_created && msg != 0 && wp.0 == notify_area::ANNOUNCE {
+            return Some(LRESULT(0));
+        }
         if msg == self.taskbar_created && msg != 0 {
+            notify_area::raise();
             if self.others.is_some() {
                 shell::hide_native_taskbar();
                 self.guard = shell::guard_native_taskbar();
@@ -70,6 +92,7 @@ impl Bar {
                     unsafe { _ = KillTimer(Some(self.hwnd), TIMER_TIP) };
                     self.show_tip();
                 }
+                TIMER_POPUP_TIP => self.show_pending_tip(),
                 TIMER_PEEK => {
                     unsafe { _ = KillTimer(Some(self.hwnd), TIMER_PEEK) };
                     if let Some(Hit::App(i)) = self.hover {
@@ -89,6 +112,11 @@ impl Bar {
                 }
                 TIMER_INTENT => self.open_intent(),
                 TIMER_ANIM => self.anim_frame(),
+                TIMER_CAMEO => {
+                    unsafe { _ = KillTimer(Some(self.hwnd), TIMER_CAMEO) };
+                    self.cameo = None;
+                    self.redraw();
+                }
                 TIMER_COVER => {
                     unsafe { _ = KillTimer(Some(self.hwnd), TIMER_COVER) };
                     COVER_DUE.store(false, Ordering::Relaxed);
@@ -105,6 +133,7 @@ impl Bar {
                 }
                 self.art = self.media.thumbnail();
                 self.tint = self.media.art_tint();
+                self.draw_start();
                 let playing = self.music().is_some_and(|n| n.playing);
                 self.pause.set(if playing { 1.0 } else { 0.0 });
                 if self.music().is_some() != had {
@@ -134,10 +163,23 @@ impl Bar {
             WM_WEATHER => {
                 self.live.weather = self.weather.as_ref().and_then(Feed::latest);
                 self.redraw();
+                self.draw_start();
                 self.update_anim();
             }
+            WM_START => self.on_start_news(),
+            WM_WINKEY => {
+                shell::claim_foreground();
+                if wp.0 == WinKey::SPACE { self.toggle_launcher() } else { self.toggle_start() }
+            }
+            WM_FILES => self.on_files_news(),
             WM_PICKED => self.refresh_folders(),
             WM_SHELF => self.show_shelf(),
+            WM_QUICK => self.on_quick(),
+            WM_TRAY => {
+                self.tray_icons = notify_area::icons();
+                self.show_tray_menu();
+                self.draw_center();
+            }
             WM_FOLDER_ICONS => self.take_folder_icons(),
             WM_BIN => {
                 let full = shell::recycle_bin_items() > 0;
@@ -254,6 +296,14 @@ impl Bar {
                 if self.menu.is_some() || ((self.shelf.is_some() || self.shelf_wanted.is_some()) && !own) {
                     self.close_menu();
                 }
+                // A press on the island that opened the centre closes it, and its click must not reopen it.
+                self.center_shut = self.center.is_some() && self.aim(x, y) == Some(Hit::ControlCenter);
+                self.tray_shut = self.tray_menu.is_some() && self.aim(x, y) == Some(Hit::Tray);
+                self.start_shut = self.start.is_some() && self.aim(x, y) == Some(Hit::Start);
+                self.close_panels();
+                if self.tray_menu.is_some() {
+                    self.close_menu();
+                }
                 if msg == WM_RBUTTONDOWN {
                     return Some(LRESULT(0));
                 }
@@ -342,10 +392,16 @@ impl Bar {
                     TIMER_COVER,
                     TIMER_INTENT,
                     TIMER_ANIM,
+                    TIMER_POPUP_TIP,
                 ] {
                     unsafe { _ = KillTimer(Some(self.hwnd), t) };
                 }
                 (self.notifs, self.weather) = (None, None);
+                self.center = None;
+                (self.start, self.winkey) = (None, None);
+                self.launcher = Default::default();
+                self.quick = None;
+                self.tray = None;
                 shell::unwatch(std::mem::take(&mut self.bin_watch));
                 self.ticker = None;
                 self.write_trace();

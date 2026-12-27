@@ -49,6 +49,8 @@ pub struct Popup {
     tint: D2D1_COLOR_F,
     from: (f32, f32),
     pad: (i32, i32),
+    // Where along the bar it grows from, in screen pixels: its middle when None.
+    pub anchor: Option<i32>,
 }
 
 impl Popup {
@@ -77,6 +79,7 @@ impl Popup {
                 scale: 1.0,
                 from: (0.0, 1.0),
                 pad: (0, 0),
+                anchor: None,
             })
         }
     }
@@ -98,7 +101,13 @@ impl Popup {
         }
         (self.rect, self.shown, self.leaving, self.scale, self.from, self.pad) = (rect, true, false, scale, from, pad);
         let (px, py) = (pad.0 as f32, pad.1 as f32);
-        let center = Vector3::new(px + w as f32 * (1.0 + from.0) / 2.0, py + h as f32 * (1.0 + from.1) / 2.0, 0.0);
+        let mut center = Vector3::new(px + w as f32 * (1.0 + from.0) / 2.0, py + h as f32 * (1.0 + from.1) / 2.0, 0.0);
+        if let Some(a) = self.anchor {
+            match edge {
+                Edge::Bottom | Edge::Top => center.x = px + (a - rect.left).clamp(0, w) as f32,
+                Edge::Left | Edge::Right => center.y = py + (a - rect.top).clamp(0, h) as f32,
+            }
+        }
         let shown = self
             .layer
             .resize(ww as u32, wh as u32)
@@ -112,6 +121,12 @@ impl Popup {
         if self.kind == Kind::Menu {
             unsafe { _ = SetForegroundWindow(self.hwnd) };
         }
+    }
+
+    // Its glass within the window's rect, in DIPs from the top left: cheap enough for every frame.
+    pub fn shape(&self, w: f32, h: f32, radius: f32) {
+        let (x, y, k) = (self.pad.0 as f32, self.pad.1 as f32, self.scale);
+        _ = self.layer.set_shape(x, y, (w * k).round(), (h * k).round(), radius * k);
     }
 
     pub fn hide(&mut self) {
@@ -134,6 +149,13 @@ impl Popup {
         unsafe { _ = ShowWindow(self.hwnd, SW_HIDE) };
     }
 
+    // Hidden: its surface back to a pixel, until it shows again.
+    pub fn release(&self) {
+        if !self.shown && !self.leaving {
+            _ = self.layer.resize(1, 1);
+        }
+    }
+
     pub fn on_timer(&mut self, id: usize) -> bool {
         if id != EXIT_TIMER {
             return false;
@@ -143,6 +165,16 @@ impl Popup {
             self.hide_now();
         }
         true
+    }
+
+    pub fn set_tint(&mut self, tint: D2D1_COLOR_F) {
+        self.tint = tint;
+        let _ = self.layer.set_tint(tint);
+    }
+
+    // Pixels per DIP of its content.
+    pub fn zoom(&self) -> f32 {
+        self.scale
     }
 
     pub fn set_glass(&self, on: bool) {

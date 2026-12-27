@@ -38,6 +38,7 @@ pub struct Model<'a> {
     pub seconds: &'a str,
     pub date: &'a str,
     pub volume: f32,
+    pub controls_on: f32,
     pub muted: bool,
     pub device: &'a str,
     pub trash_full: bool,

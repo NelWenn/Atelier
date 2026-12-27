@@ -3,7 +3,7 @@
 use super::*;
 
 pub(crate) const TILE_RADIUS: f32 = 12.0;
-const SECTION_GLYPHS: [&str; 4] = ["\u{E8A9}", "\u{E771}", "\u{E71D}", "\u{E770}"];
+const SECTION_GLYPHS: [&str; PAGES.len()] = ["\u{E8A9}", "\u{E771}", "\u{E71D}", "\u{E770}"];
 
 fn tile_rect(r: D2D_RECT_F, i: usize, upright: bool, scroll: f32) -> D2D_RECT_F {
     let k = i as f32;
@@ -21,7 +21,7 @@ fn tiles_over(r: D2D_RECT_F, n: usize, upright: bool) -> f32 {
     if upright { (last.bottom - r.bottom).max(0.0) } else { (last.right - r.right).max(0.0) }
 }
 
-pub(crate) fn rail_rows(r: D2D_RECT_F) -> [D2D_RECT_F; 4] {
+pub(crate) fn rail_rows(r: D2D_RECT_F) -> [D2D_RECT_F; PAGES.len()] {
     std::array::from_fn(|i| {
         let y = r.top + 4.0 + i as f32 * ROW;
         rect(r.left + 4.0, y, r.right - 4.0, y + ROW)
@@ -30,11 +30,12 @@ pub(crate) fn rail_rows(r: D2D_RECT_F) -> [D2D_RECT_F; 4] {
 
 impl App {
     pub(crate) fn tile_count(&self) -> usize {
-        if self.page == WIDGETS { 1 + self.s.cfg.layout.len() } else { CATS[self.page].len() }
+        let sect = self.sect();
+        if sect == WIDGETS { 1 + self.s.cfg.layout.len() } else { CATS[sect].len() }
     }
 
     pub(crate) fn tile_at(&self, i: usize) -> Option<Tile> {
-        match (self.page, i) {
+        match (self.sect(), i) {
             (WIDGETS, 0) => Some(Tile::Add),
             (WIDGETS, i) => self.s.cfg.layout.get(i - 1).map(|&item| Tile::Item(item)),
             (page, i) => (i < CATS[page].len()).then_some(Tile::Cat(i)),
@@ -49,11 +50,11 @@ impl App {
     }
 
     pub(crate) fn tile_place(&self, g: &Geo, i: usize, scroll: f32) -> D2D_RECT_F {
-        tile_rect(g.tiles, i, self.s.cfg.edge.vertical(), scroll)
+        tile_rect(g.tiles, i, self.dock_edge().vertical(), scroll)
     }
 
     pub(crate) fn dock_max(&self) -> f32 {
-        tiles_over(self.geo().tiles, self.tile_count(), self.s.cfg.edge.vertical())
+        tiles_over(self.geo().tiles, self.tile_count(), self.dock_edge().vertical())
     }
 
     pub(crate) fn scroll_dock(&mut self, delta: f32, direct: bool) -> bool {
@@ -77,7 +78,7 @@ impl App {
         let Some(open) = self.open_tile() else { return };
         let Some(i) = (0..self.tile_count()).find(|&i| self.tile_at(i) == Some(open)) else { return };
         let g = self.geo();
-        let upright = self.s.cfg.edge.vertical();
+        let upright = self.dock_edge().vertical();
         let r = self.tile_place(&g, i, 0.0);
         let (from, to, room) = if upright {
             (r.top - g.tiles.top, r.bottom - g.tiles.top, g.tiles.bottom - g.tiles.top)
@@ -109,7 +110,10 @@ impl App {
                     self.s.folders = items::pinned();
                 }
             }
-            Tile::Cat(i) => self.cat[self.page] = (self.cat[self.page] != Some(i)).then_some(i),
+            Tile::Cat(i) => {
+                let sect = self.sect();
+                self.cat[sect] = (self.cat[sect] != Some(i)).then_some(i);
+            }
         }
         self.reveal_tile();
     }
@@ -153,7 +157,7 @@ impl App {
         if let Some(i) = joined.and_then(|o| (0..n).find(|&i| self.tile_at(i) == Some(o))) {
             let r = self.tile_place(g, i, scroll);
             let along =
-                if self.s.cfg.edge.vertical() { rect(-1e4, room.top, 1e4, room.bottom) } else { rect(room.left, -1e4, room.right, 1e4) };
+                if self.dock_edge().vertical() { rect(-1e4, room.top, 1e4, room.bottom) } else { rect(room.left, -1e4, room.right, 1e4) };
             p.clip(along);
             self.bridge(p, r, g.leaf);
             p.unclip();
@@ -161,7 +165,7 @@ impl App {
         p.clip(rect(room.left - 4.0, room.top - 4.0, room.right + 4.0, room.bottom + 4.0));
         for i in 0..n {
             let r = self.tile_place(g, i, scroll);
-            let out = if self.s.cfg.edge.vertical() {
+            let out = if self.dock_edge().vertical() {
                 r.bottom < room.top || r.top > room.bottom
             } else {
                 r.right < room.left || r.left > room.right
@@ -177,10 +181,10 @@ impl App {
         let max = self.dock_max();
         if max > 0.0 {
             let pal = self.pal();
-            let along = if self.s.cfg.edge.vertical() { room.bottom - room.top } else { room.right - room.left };
+            let along = if self.dock_edge().vertical() { room.bottom - room.top } else { room.right - room.left };
             let thumb = (along * along / (along + max)).max(32.0);
             let at = self.dock_scroll.get().clamp(0.0, max) / max * (along - thumb);
-            let bar = if self.s.cfg.edge.vertical() {
+            let bar = if self.dock_edge().vertical() {
                 rect(room.right + 4.0, room.top + at, room.right + 7.0, room.top + at + thumb)
             } else {
                 rect(room.left + at, room.bottom + 5.0, room.left + at + thumb, room.bottom + 8.0)
@@ -196,7 +200,7 @@ impl App {
             p.fill(sq, 0.0, pal.surface);
             p.circle(cx, cy, k, pal.drawer, 0.0);
         };
-        match self.s.cfg.edge {
+        match self.dock_edge() {
             Edge::Bottom | Edge::Top => {
                 p.fill(rect(t.left, leaf.bottom - LEAF_RADIUS, t.right, t.top + k), 0.0, pal.surface);
                 if t.left - k >= leaf.left + LEAF_RADIUS {
@@ -239,7 +243,7 @@ impl App {
         p.transform(m);
         if open {
             p.fill(r, TILE_RADIUS, pal.surface);
-            let side = match self.s.cfg.edge {
+            let side = match self.dock_edge() {
                 Edge::Bottom | Edge::Top => rect(r.left, r.top, r.right, r.top + TILE_RADIUS),
                 Edge::Left => rect(r.left, r.top, r.left + TILE_RADIUS, r.bottom),
                 Edge::Right => rect(r.right - TILE_RADIUS, r.top, r.right, r.bottom),
@@ -252,9 +256,9 @@ impl App {
             }
             p.outline(r, TILE_RADIUS, pal.border);
         }
-        let art_h = if self.s.cfg.edge.vertical() { 84.0 } else { 64.0 };
+        let art_h = if self.dock_edge().vertical() { 84.0 } else { 64.0 };
         let art = rect(r.left + 8.0, r.top + 8.0, r.right - 8.0, r.top + 8.0 + art_h);
-        self.cached(p, Art::Tile(self.page, tile), art, |p, a| self.draw_art(p, tile, a));
+        self.cached(p, Art::Tile(self.sect(), tile), art, |p, a| self.draw_art(p, tile, a));
         let x = r.left + 12.0;
         let name = t(self.tile_name(tile));
         let y = art.bottom + 8.0;
@@ -272,7 +276,7 @@ impl App {
         match tile {
             Tile::Add => "Ajouter",
             Tile::Item(item) => items::info(item).0,
-            Tile::Cat(i) => CATS[self.page].get(i).map_or("", |c| c.name),
+            Tile::Cat(i) => CATS[self.sect()].get(i).map_or("", |c| c.name),
         }
     }
 }

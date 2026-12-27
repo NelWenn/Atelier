@@ -2,8 +2,12 @@
 
 pub mod apps;
 pub mod audio;
+pub mod calc;
+pub mod clipboard;
 pub mod config;
 pub mod drop;
+pub mod files;
+pub mod habits;
 pub mod i18n;
 pub mod install;
 pub mod jumplist;
@@ -11,11 +15,14 @@ pub mod media;
 pub mod notify;
 pub mod picture;
 pub mod pins;
+pub mod power;
+pub mod quick;
 pub mod screens;
 pub mod shell;
-pub mod sounds;
+pub mod start;
 pub mod status;
 pub mod tasks;
+pub mod tray;
 pub mod usage;
 pub mod weather;
 

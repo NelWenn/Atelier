@@ -16,7 +16,6 @@ impl App {
             }
             WM_SIZE => {
                 self.size = ((lp.0 & 0xFFFF) as u32, ((lp.0 >> 16) & 0xFFFF) as u32);
-                self.read_caption();
                 let (w, h, dpi) = (self.size.0, self.size.1, self.dpi);
                 if [&self.gpu, &self.stage_gpu].into_iter().flatten().any(|gpu| gpu.resize(w, h, dpi).is_err()) {
                     self.lose_gpu();
@@ -31,7 +30,8 @@ impl App {
                 self.sync();
                 let sides = self.slots.iter_mut().flat_map(|(_, s)| [&mut s.x, &mut s.w]);
                 let stage = [&mut self.focus, &mut self.zoom, &mut self.dock_scroll];
-                for v in self.pill.iter_mut().chain(&mut self.mini).chain(&mut self.areas).chain(sides).chain(stage) {
+                let chips = self.cc_shift.iter_mut().flat_map(|(.., x, y)| [x, y]).chain(&mut self.cc);
+                for v in self.pill.iter_mut().chain(&mut self.mini).chain(&mut self.areas).chain(sides).chain(stage).chain(chips) {
                     v.snap(v.target());
                 }
                 self.changed();
@@ -59,11 +59,6 @@ impl App {
                     self.changed();
                 }
                 TIMER_PANEL => self.panel_timer_fired(),
-                TIMER_TONE => {
-                    unsafe { _ = KillTimer(Some(self.hwnd), TIMER_TONE) };
-                    self.playing = None;
-                    self.changed();
-                }
                 TIMER_CARET => {
                     self.caret = !self.caret;
                     self.caret_ticks = self.caret_ticks.saturating_add(1);
@@ -82,6 +77,7 @@ impl App {
                     self.changed();
                 }
             }
+            WM_MENU => self.invalidate(),
             WM_DISPLAYCHANGE => {
                 self.s.screens = screens::list();
                 self.new_wallpaper();
@@ -123,6 +119,9 @@ impl App {
                 let mut changed = match self.pressed {
                     Some(Press::Ctl(Ctl::Slider(s))) => self.slide(s, x),
                     Some(Press::Ctl(Ctl::Grip)) => self.drag_grip(x, y),
+                    Some(Press::Ctl(Ctl::CcPick(c))) => self.drag_cc(c, x, y),
+                    Some(Press::Ctl(Ctl::CcGrow(k))) => self.grow_cc(k, x, y),
+                    Some(Press::Ctl(Ctl::CcRow(c))) => self.drag_row(c, x, y),
                     _ => false,
                 };
                 changed |= self.drag_move(x, y);
@@ -209,6 +208,8 @@ impl App {
                     if self.s.selected.is_some() {
                         self.select(WIDGETS);
                     }
+                } else if self.cc_drag.is_some() || self.row_drag.is_some() || matches!(pressed, Some(Press::Ctl(Ctl::CcGrow(_)))) {
+                    self.cc_drop();
                 } else if let Some(Press::Ctl(Ctl::Slider(slide))) = pressed {
                     if slide == Slide::Size { self.size_done() } else { self.commit() }
                 } else if msg == WM_LBUTTONUP {
@@ -223,6 +224,7 @@ impl App {
                             self.select(WIDGETS);
                             self.reveal_tile();
                         }
+                        (Some(Press::Stage), Some(Hit::Stage)) if self.module != 0 => self.cc_sel = None,
                         (Some(Press::Stage), Some(Hit::Stage)) if self.page == WIDGETS => self.s.selected = None,
                         _ => {}
                     }
@@ -245,7 +247,7 @@ impl App {
                 if unsafe { GetKeyState(VK_CONTROL.0 as i32) } < 0 && !self.dialog && self.carry.is_none() && self.pressed.is_none() =>
             {
                 let shift = unsafe { GetKeyState(VK_SHIFT.0 as i32) } < 0;
-                let shown = self.module == 0 && !self.sheet_open;
+                let shown = self.module <= LAUNCHER_MODULE && !self.sheet_open;
                 match (VIRTUAL_KEY(wp.0 as u16), shift) {
                     (VK_Z, false) if shown => self.step_history(true),
                     (VK_Y, _) | (VK_Z, true) if shown => self.step_history(false),
@@ -262,6 +264,15 @@ impl App {
                 let n = PAGES.len();
                 match VIRTUAL_KEY(wp.0 as u16) {
                     VK_ESCAPE if self.sheet_open => self.open_sheet(false),
+                    key if (CC_MODULE..=LAUNCHER_MODULE).contains(&self.module)
+                        && !self.sheet_open
+                        && self.carry.is_none()
+                        && self.pressed.is_none() =>
+                    {
+                        if !self.cc_key(key) {
+                            return None;
+                        }
+                    }
                     _ if self.module != 0 || self.sheet_open => return None,
                     VK_LEFT => self.select((self.page + n - 1) % n),
                     VK_RIGHT => self.select((self.page + 1) % n),
@@ -295,7 +306,16 @@ impl App {
                 if (lp.0 & 0xFFFF) as u32 == HTCLIENT
                     && (self.hover == Some(Hit::Ctl(Ctl::Grip)) || self.pressed == Some(Press::Ctl(Ctl::Grip))) =>
             {
-                let cursor = if self.s.cfg.edge.vertical() { IDC_SIZEWE } else { IDC_SIZENS };
+                let cursor = if self.dock_edge().vertical() { IDC_SIZEWE } else { IDC_SIZENS };
+                unsafe { SetCursor(LoadCursorW(None, cursor).ok()) };
+                return Some(LRESULT(1));
+            }
+            WM_SETCURSOR
+                if (lp.0 & 0xFFFF) as u32 == HTCLIENT
+                    && (matches!(self.hover, Some(Hit::Ctl(Ctl::CcGrow(_))))
+                        || matches!(self.pressed, Some(Press::Ctl(Ctl::CcGrow(_))))) =>
+            {
+                let cursor = IDC_SIZENWSE;
                 unsafe { SetCursor(LoadCursorW(None, cursor).ok()) };
                 return Some(LRESULT(1));
             }
@@ -308,6 +328,13 @@ impl App {
                 let at_most = |min: f32, room: i32| if room > 0 { ((min * scale) as i32).min(room) } else { (min * scale) as i32 };
                 info.ptMinTrackSize =
                     POINT { x: at_most(MIN_SIZE.0, work.right - work.left - gap), y: at_most(MIN_SIZE.1, work.bottom - work.top - gap) };
+                // Without a caption, Windows would maximize over the taskbar: the work area, past it by the frame.
+                let (frame, screen) = (frame_px(self.hwnd), mi.rcMonitor);
+                info.ptMaxPosition = POINT { x: work.left - screen.left - frame, y: work.top - screen.top - frame };
+                info.ptMaxSize = POINT { x: work.right - work.left + 2 * frame, y: work.bottom - work.top + 2 * frame };
+            }
+            WM_NCMOUSEMOVE | WM_NCMOUSELEAVE | WM_NCLBUTTONDOWN | WM_NCLBUTTONDBLCLK | WM_NCLBUTTONUP => {
+                return self.caption_input(msg, wp);
             }
             _ => return None,
         }
@@ -327,8 +354,11 @@ impl App {
         if self.sheet_open {
             return self.sheet_hit(x, y);
         }
-        if self.module != 0 {
+        if self.module > LAUNCHER_MODULE {
             return None;
+        }
+        if self.module != 0 {
+            return self.centre_hit(x, y);
         }
         if self.page == WIDGETS
             && let Some(hit) = self.library_hit(x, y)

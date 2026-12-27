@@ -63,17 +63,21 @@ impl App {
     }
 
     pub(crate) fn what_moves(&mut self) -> (bool, bool) {
-        let head = self.mods.iter().chain([&self.gear, &self.warn]).filter(|v| v.moving()).count();
+        let head = self.mods.iter().chain(&self.caps).chain([&self.gear, &self.warn]).filter(|v| v.moving()).count();
         let stage = self.preview.get_mut().moving() || self.values().filter(|v| v.moving()).count() > head;
         (head > 0 || self.overlay.is_invalid(), stage)
     }
 
     pub(crate) fn sync(&mut self) {
         let (w, h) = self.dims();
-        let open = |owner: &str| {
-            self.page == WIDGETS
-                && self.module == 0
-                && (owner.is_empty() || self.s.selected.is_some_and(|i| options::owner(i) == Some(owner)))
+        let leaf = self.leaf();
+        let open = |owner: &str| match owner {
+            "launcher" => leaf == Some(Leaf::Cat(LAUNCHER_SECT, 0)),
+            _ => {
+                self.page == WIDGETS
+                    && self.module == 0
+                    && (owner.is_empty() || self.s.selected.is_some_and(|i| options::owner(i) == Some(owner)))
+            }
         };
         if self.s.menu.is_some_and(|(owner, _)| !open(owner)) {
             self.s.menu = None;
@@ -81,7 +85,6 @@ impl App {
         if self.edit.as_ref().is_some_and(|e| !open(e.owner)) {
             self.end_edit(false);
         }
-        let leaf = self.leaf();
         if leaf != self.shown {
             match (self.shown, leaf) {
                 (Some(from), Some(to)) => {
@@ -113,8 +116,11 @@ impl App {
             v.set(lit(i != self.module && self.hover == Some(Hit::Module(i))));
         }
         self.gear.set(lit(self.hover == Some(Hit::Gear) || self.sheet_open));
+        for (i, v) in self.caps.iter_mut().enumerate() {
+            v.set(lit(self.caption_hot == Some(i)));
+        }
         let dirty = self.s.cfg != self.s.saved;
-        self.bar_in.set(lit(dirty && self.module == 0));
+        self.bar_in.set(lit(dirty && self.module <= LAUNCHER_MODULE));
         self.dialog_in.set(lit(self.dialog));
         let most = self.library_max();
         if self.gallery_scroll.target() > most {
@@ -135,13 +141,16 @@ impl App {
         if let Some((_, page)) = &self.laid {
             place(&mut self.slots, page);
         }
+        self.sync_cc();
+        self.sync_start();
 
         self.sheet.set(lit(self.sheet_open));
         self.prefs_laid = (self.sheet_open || self.sheet.get() > 0.002).then(|| side_panel::sheet(w - side_panel::SHEET_W, h, &self.s));
         let mut ctls = std::mem::take(&mut self.ctls);
         let mut more: Vec<Ctl> = Edge::ALL.map(Ctl::Edge).to_vec();
         more.extend([Ctl::Fold, Ctl::Reset, Ctl::Grip, Ctl::Undo, Ctl::Redo, Ctl::Revert, Ctl::Save, Ctl::Keep, Ctl::Discard, Ctl::Stay]);
-        more.extend([Ctl::Field(library::SEARCH.0, library::SEARCH.1), Ctl::PanelTab, Ctl::ClosePanel]);
+        more.extend([Ctl::Field(library::SEARCH.0, library::SEARCH.1), Ctl::PanelTab, Ctl::ClosePanel, Ctl::Banner, centre::LAUNCHER_ON]);
+        more.extend(centre::stage_ctls());
         more.extend(library::entries().map(Ctl::Entry));
         more.extend(self.s.cfg.layout.iter().filter(|i| matches!(i, Item::Widget(_) | Item::Separator(_))).map(|&i| Ctl::Unplace(i)));
         more.extend((0..self.tile_count()).filter_map(|i| self.tile_at(i)).map(Ctl::Tile));
@@ -232,6 +241,9 @@ impl App {
         .chain(&mut self.pill)
         .chain(&mut self.nav)
         .chain(&mut self.mods)
+        .chain(&mut self.caps)
+        .chain(self.cc_shift.iter_mut().flat_map(|(.., x, y)| [x, y]))
+        .chain(&mut self.cc)
         .chain(&mut self.accent)
         .chain(segs)
         .chain(&mut self.areas)
@@ -306,6 +318,9 @@ impl App {
     }
 
     pub(crate) fn draw_content(&self, p: &Paint) {
+        if let Some(frost) = self.frost.as_ref().filter(|_| !(CC_MODULE..=LAUNCHER_MODULE).contains(&self.module)) {
+            frost.glass(&[], 0.0);
+        }
         if self.module == 0 {
             let (w, h) = self.dims();
             p.fill(rect(0.0, TOP, w, h), 0.0, self.pal().drawer);
@@ -315,10 +330,17 @@ impl App {
             self.draw_library(p);
             self.draw_capsule(p);
             self.draw_ghost(p);
-        } else if let Some(frost) = &self.frost {
-            let none = rect(0.0, 0.0, 0.0, 0.0);
-            frost.bar(none, 0.0, rgba(0.0, 0.0, 0.0, 0.0), &self.s.cfg, 1.0, false);
-            frost.capsule(none, 0.0, rgba(0.0, 0.0, 0.0, 0.0), 0.0, false);
+        } else {
+            if let Some(frost) = &self.frost {
+                let none = rect(0.0, 0.0, 0.0, 0.0);
+                frost.bar(none, 0.0, rgba(0.0, 0.0, 0.0, 0.0), &self.s.cfg, 1.0, false);
+                if self.module > LAUNCHER_MODULE {
+                    frost.capsule(none, 0.0, rgba(0.0, 0.0, 0.0, 0.0), 0.0, false);
+                }
+            }
+            if self.module <= LAUNCHER_MODULE {
+                self.draw_centre(p);
+            }
         }
         self.draw_sheet(p);
         self.draw_dialog(p);
@@ -328,7 +350,7 @@ impl App {
         unsafe { p.ctx.Clear(Some(&rgba(0.0, 0.0, 0.0, 0.0))) };
         p.transform(Matrix3x2::identity());
         self.draw_header(p);
-        if self.module != 0 {
+        if self.module > LAUNCHER_MODULE {
             self.draw_soon(p);
         }
         if self.overlay.is_invalid() {

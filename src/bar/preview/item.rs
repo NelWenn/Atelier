@@ -95,6 +95,7 @@ impl Preview {
             seconds: &seconds,
             date: &date,
             volume: 0.6,
+            controls_on: 0.0,
             muted: false,
             device: crate::sys::i18n::t("Haut-parleurs"),
             trash_full: self.trash_full,
@@ -129,7 +130,7 @@ pub(in crate::bar) fn sample(styles: &Styles, zone: Option<&Zone>) -> Live {
         pomodoro: paint::Pomo { phase: paint::Phase::Work, left: total, total, running: false, done: 1, rounds: styles.rounds },
         notifications: Some(3),
         anim: 0.0,
-        party: f32::MAX,
+        still: true,
         weather: Some(Weather {
             temp: Some(if styles.fahrenheit { 54.0 } else { 12.0 }),
             code: Some(2),

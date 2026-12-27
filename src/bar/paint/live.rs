@@ -109,25 +109,29 @@ pub fn date(t: &SYSTEMTIME, long: bool, year: bool) -> String {
     const DAYS: [&str; 7] = ["dim.", "lun.", "mar.", "mer.", "jeu.", "ven.", "sam."];
     const MONTHS: [&str; 12] = ["janv.", "févr.", "mars", "avr.", "mai", "juin", "juil.", "août", "sept.", "oct.", "nov.", "déc."];
     const DAYS_LONG: [&str; 7] = ["dimanche", "lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi"];
-    const MONTHS_LONG: [&str; 12] =
-        ["janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août", "septembre", "octobre", "novembre", "décembre"];
     const DAYS_EN: [&str; 7] = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
     const MONTHS_EN: [&str; 12] = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
     const DAYS_LONG_EN: [&str; 7] = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
-    const MONTHS_LONG_EN: [&str; 12] =
-        ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
     let (day, month, d) = (usize::from(t.wDayOfWeek) % 7, usize::from(t.wMonth.clamp(1, 12)) - 1, t.wDay);
     let s = match (english(), long) {
         (false, false) => format!("{} {d} {}", DAYS[day], MONTHS[month]),
-        (false, true) => format!("{} {d} {}", DAYS_LONG[day], MONTHS_LONG[month]),
+        (false, true) => format!("{} {d} {}", DAYS_LONG[day], month_name(t)),
         (true, false) => format!("{}, {} {d}", DAYS_EN[day], MONTHS_EN[month]),
-        (true, true) => format!("{}, {} {d}", DAYS_LONG_EN[day], MONTHS_LONG_EN[month]),
+        (true, true) => format!("{}, {} {d}", DAYS_LONG_EN[day], month_name(t)),
     };
     match (year, english()) {
         (false, _) => s,
         (true, false) => format!("{s} {}", t.wYear),
         (true, true) => format!("{s}, {}", t.wYear),
     }
+}
+
+pub fn month_name(t: &SYSTEMTIME) -> &'static str {
+    const FR: [&str; 12] =
+        ["janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août", "septembre", "octobre", "novembre", "décembre"];
+    const EN: [&str; 12] =
+        ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+    (if english() { EN } else { FR })[usize::from(t.wMonth.clamp(1, 12)) - 1]
 }
 
 pub fn weekday(t: &SYSTEMTIME) -> &'static str {
@@ -232,7 +236,8 @@ pub struct Live {
     pub notifications: Option<u32>,
     pub weather: Option<Weather>,
     pub anim: f32,
-    pub party: f32,
+    /// The companion is painted here, not run by the compositor.
+    pub still: bool,
     pub world: (String, String),
     pub keyboard: (String, String, String),
 }

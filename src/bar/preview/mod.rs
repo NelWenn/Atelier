@@ -363,6 +363,7 @@ impl Preview {
             seconds,
             date,
             volume: 0.6,
+            controls_on: 0.0,
             muted: false,
             device: crate::sys::i18n::t("Haut-parleurs"),
             trash_full: self.trash_full,

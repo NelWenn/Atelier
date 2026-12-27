@@ -1,4 +1,4 @@
-//! A widget's own options from its schema: toggles, segments, menus, text fields, sounds.
+//! A widget's own options from its schema: toggles, segments, menus, text fields.
 
 use super::*;
 use crate::sys::config::{Opt, OptKind, options_of};
@@ -12,7 +12,7 @@ pub(crate) struct Edit {
     was: String,
 }
 
-fn find(owner: &str, key: &str) -> Option<&'static Opt> {
+pub(crate) fn find(owner: &str, key: &str) -> Option<&'static Opt> {
     options_of(owner).iter().find(|o| o.key == key)
 }
 
@@ -65,10 +65,6 @@ pub(crate) fn range(owner: &str, key: &str) -> Option<(f32, f32, f32, &'static s
     }
 }
 
-pub(crate) fn is_tone(key: &str) -> bool {
-    key.starts_with("tone_")
-}
-
 pub(crate) fn owner(item: Item) -> Option<&'static str> {
     match item {
         Item::Widget(w) => Some(w.key()),
@@ -107,21 +103,6 @@ pub(crate) fn lines_of<'a>(l: &mut Layout, s: &State, owner: &'static str, opts:
                 l.ruled(Line::Value(o.label, Slide::Opt(owner, key)), 32.0, rule);
                 l.line(Line::Track(Slide::Opt(owner, key)), 36.0);
                 l.full(30.0, Ctl::Slider(Slide::Opt(owner, key)));
-            }
-            OptKind::Choice(values) if is_tone(key) => {
-                l.ruled(Line::Opt(owner, key), 34.0, rule);
-                l.line(Line::Field(owner, key), 44.0);
-                l.ctl(32.0, 32.0, 8.0, Ctl::Play(owner, key, None));
-                l.full(32.0, Ctl::Menu(owner, key));
-                if s.menu == Some((owner, key)) {
-                    for (i, (value, _)) in values.iter().enumerate() {
-                        l.line(Line::Choice(owner, key, i), 38.0);
-                        if *value != "none" {
-                            l.ctl(30.0, 30.0, 0.0, Ctl::Play(owner, key, Some(i)));
-                        }
-                        l.cover(Ctl::Choose(owner, key, i));
-                    }
-                }
             }
             OptKind::Choice(values) if values.len() > 3 || values.iter().any(|&(_, n)| t(n).chars().count() > 14) => {
                 l.ruled(Line::Opt(owner, key), 34.0, rule);
@@ -178,42 +159,8 @@ impl App {
         }
         let name = self::name(owner, key, i, &self.s);
         let cy = (r.top + r.bottom) / 2.0;
-        if is_tone(key) {
-            self.check(p, r.left + CARD_PAD + 14.0, cy, a.on.get(), shown);
-            p.text(&name, &f.line, rect(r.left + CARD_PAD + 36.0, r.top, r.right - CARD_PAD - 44.0, r.bottom), fade(pal.text, shown));
-        } else {
-            p.text(&name, &f.line, rect(r.left + CARD_PAD + 12.0, r.top, r.right - CARD_PAD - 32.0, r.bottom), fade(pal.text, shown));
-            self.check(p, r.right - CARD_PAD - 12.0, cy, a.on.get(), shown);
-        }
-    }
-
-    pub(crate) fn draw_play(&self, p: &Paint, r: D2D_RECT_F, hover: f32, on: f32) {
-        let (f, pal) = (&self.fonts, self.pal());
-        let (cx, cy) = mid(r);
-        let k = 1.0 + 0.1 * on;
-        let radius = (r.right - r.left) / 2.0 * k;
-        let lit = on.clamp(0.0, 1.0);
-        p.circle(cx, cy, radius, mix(pal.button, self.accent(), lit), 0.0);
-        p.circle(cx, cy, radius - 0.5, fade(pal.button_border, 1.0 - lit), 1.0);
-        if hover > 0.002 {
-            p.circle(cx, cy, radius, fade(pal.hover, hover), 0.0);
-        }
-        let ink = mix(pal.text, rgba(1.0, 1.0, 1.0, 1.0), lit);
-        let glyph = rect(cx - 12.0, cy - 12.0, cx + 12.0, cy + 12.0);
-        p.text(G_PLAY, &f.icon, glyph, fade(ink, 1.0 - lit));
-        p.text(G_WAVES, &f.icon, glyph, fade(ink, lit));
-    }
-
-    pub(crate) fn play(&mut self, owner: &'static str, key: &'static str, which: Option<usize>) {
-        let value = match which {
-            Some(i) => value(owner, key, i, &self.s).unwrap_or_default().into_owned(),
-            None => self.s.cfg.opt(owner, key).to_owned(),
-        };
-        crate::sys::sounds::play(&value);
-        if value != "none" {
-            self.playing = Some(Ctl::Play(owner, key, which));
-            unsafe { SetTimer(Some(self.hwnd), TIMER_TONE, 1500, None) };
-        }
+        p.text(&name, &f.line, rect(r.left + CARD_PAD + 12.0, r.top, r.right - CARD_PAD - 32.0, r.bottom), fade(pal.text, shown));
+        self.check(p, r.right - CARD_PAD - 12.0, cy, a.on.get(), shown);
     }
 
     pub(crate) fn draw_field(&self, p: &Paint, owner: &str, key: &str, r: D2D_RECT_F, focus: f32) {
@@ -332,6 +279,7 @@ mod tests {
             folders: Vec::new(),
             saved: Config::default(),
             query: String::new(),
+            cc_open: None,
         };
         let ctls = |s: &State, w: Widget| {
             let mut l = Layout::new(rect(PAD, TOP, WIDTH - PAD, HEIGHT));

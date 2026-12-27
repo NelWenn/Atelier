@@ -1,8 +1,10 @@
 //! Windows.UI.Composition: shared devices and each window's glass layer.
 
+mod companion;
 mod effects;
 mod equalizer;
 
+pub(in crate::bar) use companion::*;
 use effects::*;
 pub(crate) use effects::{HOST_BLUR, frost_brush, frost_opacity};
 pub(in crate::bar) use equalizer::*;

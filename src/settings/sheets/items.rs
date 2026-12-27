@@ -57,7 +57,9 @@ pub(crate) fn glyph(w: Widget) -> &'static str {
 pub(crate) fn restore(cfg: &mut Config, item: Item) {
     let d = dock::defaults();
     let prefix = format!("{}.", item.key());
-    cfg.opts.retain(|k, _| !k.starts_with(&prefix) || k == "start.image");
+    // Start's picture stays to be picked again; the control centre's settings are its module's.
+    let keep = |k: &str| k == "start.image" || k.strip_prefix("controls.").is_some_and(|c| dock::CENTRE_KEYS.contains(&c));
+    cfg.opts.retain(|k, _| !k.starts_with(&prefix) || keep(k));
     if let Some(i) = d.layout.iter().position(|&k| k == item) {
         cfg.place_item(item, i);
     }
@@ -78,6 +80,7 @@ pub(crate) fn leaf(l: &mut Layout, s: &State, item: Item) {
     match item {
         Item::Start => return items::start(l, s),
         Item::Apps => return items::apps(l),
+        Item::Widget(Widget::Controls) => return control_center::item_sheet(l, s),
         _ => {}
     }
     l.groups(3);

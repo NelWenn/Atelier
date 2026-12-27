@@ -148,7 +148,7 @@ impl Drop for Peek {
 impl Bar {
     pub(in crate::bar) fn open_peek(&mut self, i: usize) {
         let Some(app) = self.list.apps.get(i) else { return };
-        if app.windows.is_empty() || self.menu.is_some() || self.pin_drag.is_some() {
+        if app.windows.is_empty() || self.menu.is_some() || self.center.is_some() || self.start.is_some() || self.pin_drag.is_some() {
             return;
         }
         if self.peek.as_ref().is_some_and(|p| p.matches(app)) {

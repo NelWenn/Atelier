@@ -265,6 +265,7 @@ mod tests {
             folders: Vec::new(),
             saved: Config::default(),
             query: String::new(),
+            cc_open: None,
         };
         let choices = |s: &State| {
             let mut l = Layout::new(rect(PAD, TOP, WIDTH - PAD, HEIGHT));

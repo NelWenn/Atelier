@@ -12,8 +12,8 @@ use windows::Win32::UI::Shell::{
     ABS_AUTOHIDE, APPBARDATA, SHAppBarMessage,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
-    EVENT_OBJECT_LOCATIONCHANGE, EVENT_OBJECT_SHOW, FindWindowExW, FindWindowW, GetClassNameW, GetWindowThreadProcessId, IsHungAppWindow,
-    OBJID_WINDOW, RegisterWindowMessageW, SW_SHOWNA, ShowWindowAsync, WINEVENT_OUTOFCONTEXT,
+    EVENT_OBJECT_LOCATIONCHANGE, EVENT_OBJECT_SHOW, FindWindowExW, GetClassNameW, GetWindowThreadProcessId, IsHungAppWindow, OBJID_WINDOW,
+    RegisterWindowMessageW, SW_SHOWNA, ShowWindowAsync, WINEVENT_OUTOFCONTEXT,
 };
 use windows::core::{PCWSTR, w};
 
@@ -76,8 +76,12 @@ impl Drop for TaskbarGuard {
 }
 
 unsafe extern "system" fn on_taskbar_event(_: HWINEVENTHOOK, _: u32, hwnd: HWND, object: i32, _: i32, _: u32, _: u32) {
-    if object == OBJID_WINDOW.0 && is_taskbar(hwnd) && !is_invisible(hwnd) {
-        set_invisible(hwnd, true);
+    if object == OBJID_WINDOW.0 && is_taskbar(hwnd) {
+        if !is_invisible(hwnd) {
+            set_invisible(hwnd, true);
+        }
+        // Explorer's taskbar may have come back above our notification-area host.
+        crate::sys::tray::raise();
     }
 }
 
@@ -123,8 +127,9 @@ unsafe extern "system" fn on_unhandled_exception(_: *const EXCEPTION_POINTERS) -
     EXCEPTION_CONTINUE_SEARCH
 }
 
+// Explorer's taskbar, never the notification-area host of our own.
 fn tray() -> Option<HWND> {
-    unsafe { FindWindowW(w!("Shell_TrayWnd"), PCWSTR::null()) }.ok()
+    crate::sys::tray::explorer_tray()
 }
 
 fn for_each_taskbar(tray: HWND, f: impl Fn(HWND)) {

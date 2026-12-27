@@ -9,7 +9,7 @@ mod tests;
 
 pub use file::{changed_message, load, notify_bar, save};
 pub use items::{Centering, Compact, Edge, Item, Language, Screens, Visibility, Widget};
-pub use options::{Opt, OptKind, options_of, theme_preset};
+pub use options::{CC_FOOTER, CC_ITEMS, Opt, OptKind, options_of, theme_preset};
 pub use palette::{FOLDER_COLORS, FOLDER_ICONS, SWATCHES, Swatch, accent_of, swatch};
 
 #[derive(Clone, PartialEq, Debug)]

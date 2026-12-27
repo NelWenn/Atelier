@@ -196,6 +196,9 @@ impl Bar {
         self.region = RECT::default();
         self.drawn = RECT { left: 0, top: 0, right: w, bottom: h };
         self.update_reserve();
+        if self.tray.is_some() {
+            notify_area::place(self.win);
+        }
     }
 
     pub(in crate::bar) fn reach(&self, mut r: RECT) -> RECT {
@@ -290,6 +293,7 @@ impl Bar {
     }
 
     pub(in crate::bar) fn apply_place(&mut self, p: Place, enter: bool) {
+        self.close_panels();
         let icons = icon_px(p) != icon_px(self.place);
         self.place = p;
         if icons {

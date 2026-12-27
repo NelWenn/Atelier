@@ -1,4 +1,4 @@
-//! The window procedure: frame, title-row hit testing, modal dialogs.
+//! The window procedure: frame, title-row hit testing, window menu, modal dialogs.
 
 pub(crate) mod desktop;
 pub(crate) mod files;
@@ -20,12 +20,27 @@ pub(crate) fn client_point(hwnd: HWND, lp: LPARAM) -> POINT {
     at
 }
 
-pub(crate) extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRESULT {
-    // DWM draws and handles the caption buttons, Snap layouts included.
-    let mut done = LRESULT(0);
-    if unsafe { DwmDefWindowProc(hwnd, msg, wp, lp, &mut done) }.as_bool() {
-        return done;
+fn system_menu(hwnd: HWND, at: POINT) {
+    unsafe {
+        let menu = GetSystemMenu(hwnd, false);
+        if menu.is_invalid() {
+            return;
+        }
+        let zoomed = IsZoomed(hwnd).as_bool();
+        for (cmd, off) in
+            [(SC_RESTORE, !zoomed), (SC_MOVE, zoomed), (SC_SIZE, zoomed), (SC_MAXIMIZE, zoomed), (SC_MINIMIZE, false), (SC_CLOSE, false)]
+        {
+            _ = EnableMenuItem(menu, cmd, MF_BYCOMMAND | if off { MF_GRAYED } else { MF_ENABLED });
+        }
+        _ = SetMenuDefaultItem(menu, SC_CLOSE, 0);
+        let cmd = TrackPopupMenu(menu, TPM_RETURNCMD | TPM_RIGHTBUTTON, at.x, at.y, None, hwnd, None);
+        if cmd.0 != 0 {
+            _ = PostMessageW(Some(hwnd), WM_SYSCOMMAND, WPARAM(cmd.0 as usize), LPARAM(0));
+        }
     }
+}
+
+pub(crate) extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRESULT {
     match msg {
         // No caption: the client area starts at the window's top (maximized, below the screen edge).
         WM_NCCALCSIZE if wp.0 != 0 => unsafe {
@@ -44,10 +59,24 @@ pub(crate) extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPAR
             if !unsafe { IsZoomed(hwnd) }.as_bool() && at.y < frame_px(hwnd) {
                 return LRESULT(HTTOP as isize);
             }
-            if with_app(|app| app.frame_at(at)) == Some(true) {
-                return LRESULT(HTCAPTION as isize);
-            }
-            return hit;
+            // The window buttons answer as Windows' own, so Snap layouts open over maximize.
+            return match with_app(|app| (app.caption_at(at), app.frame_at(at))) {
+                Some((Some(i), _)) => LRESULT([HTMINBUTTON, HTMAXBUTTON, HTCLOSE][i] as isize),
+                Some((None, true)) => LRESULT(HTCAPTION as isize),
+                _ => hit,
+            };
+        }
+        // Without a caption, the window menu is shown here: Alt+Space, a right click on the title row.
+        WM_SYSCOMMAND if wp.0 & 0xFFF0 == SC_KEYMENU as usize && lp.0 == ' ' as isize => {
+            let k = unsafe { GetDpiForWindow(hwnd) } as f32 / 96.0;
+            let mut at = POINT { x: (PAD * k) as i32, y: (TOP * k) as i32 };
+            unsafe { _ = windows::Win32::Graphics::Gdi::ClientToScreen(hwnd, &mut at) };
+            system_menu(hwnd, at);
+            return LRESULT(0);
+        }
+        WM_NCRBUTTONUP if wp.0 == HTCAPTION as usize => {
+            system_menu(hwnd, POINT { x: (lp.0 & 0xFFFF) as i16 as i32, y: ((lp.0 >> 16) & 0xFFFF) as i16 as i32 });
+            return LRESULT(0);
         }
         WM_DESTROY => {
             unsafe { PostQuitMessage(0) };
